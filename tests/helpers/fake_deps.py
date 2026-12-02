@@ -73,10 +73,6 @@ class FakeJWTAuthenticator:
         pass
 
 
-# Alias for backward compatibility
-FakeUserJWTAuthenticator = FakeJWTAuthenticator
-
-
 @contextmanager
 def fake_gssapi(ctx=None):
     """Stand in for the `gssapi` module, so Kerberos logic runs without it.
