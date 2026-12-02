@@ -369,10 +369,26 @@ class BaseJWTAuthenticator:
 
     @claims_registry.default
     def _claims_registry(self):
-        return jwt.JWTClaimsRegistry(
-            sub={"essential": True},
-            leeway=self.leeway,
-        )
+        """Build claims registry with optional aud/iss validation.
+
+        Checks config for 'issuer' and 'audience' to enable validation.
+        This allows different authenticator instances to have different
+        validation requirements (e.g., strict for oauth2-proxy, relaxed for users).
+        """
+        options = {"sub": {"essential": True}, "leeway": self.leeway}
+
+        # Optional issuer validation
+        if iss := self.config.get("issuer"):
+            options["iss"] = {"essential": True, "value": iss}
+
+        # Optional audience validation (can be string or list)
+        if aud := self.config.get("audience"):
+            options["aud"] = {
+                "essential": True,
+                "values": aud if isinstance(aud, list) else [aud]
+            }
+
+        return jwt.JWTClaimsRegistry(**options)
 
     def __attrs_post_init__(self):
         """Attrs post init.

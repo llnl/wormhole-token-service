@@ -46,6 +46,8 @@ private_pem = ""
 jwks_url = "http://localhost:5000/.well-known/jwks.json"  # Self-referential
 leeway = 300
 jwks_cache_ttl = 300
+# Optional: issuer = "https://token-service.example.com"
+# Optional: audience = "wormhole-api"  # or ["api1", "api2"] for multiple
 
 # JWT authentication for validating oauth2-proxy JWTs
 # (used by /mfa/jwt endpoint to validate incoming oauth2-proxy tokens)
@@ -53,6 +55,8 @@ jwks_cache_ttl = 300
 jwks_url = "http://localhost:5000/.well-known/jwks.json"
 leeway = 300
 jwks_cache_ttl = 300
+# Optional: issuer = "https://oauth2-proxy.example.com"
+# Optional: audience = "wormhole"
 
 [default.AUTH.admin]
 secret_key = "secret"
