@@ -220,15 +220,62 @@ async def test_user_jwt_authenticator_raises_401_on_invalid_jwt(
 
 
 @pytest.mark.asyncio
-async def test_user_jwt_authenticator_can_be_instantiated(UOW, oauth_jwt_config):
-    """Test UserJWTAuthenticator can be instantiated directly."""
-    # Setup and Execute
-    jwt_auth = UserJWTAuthenticator(config=oauth_jwt_config, UOW=UOW)
+async def test_user_jwt_authenticator_raises_401_on_expired_token(
+    UOW, a_persisted_user, oauth_jwt_config, jwt_config, a_jwks_response
+):
+    """Test UserJWTAuthenticator raises 401 for expired JWT."""
+    # Setup
+    with mock.patch("token_service.dependencies.requests") as mock_requests:
+        mock_requests.get.return_value = a_jwks_response
+        jwt_auth = UserJWTAuthenticator(config=oauth_jwt_config, UOW=UOW)
+
+        # Mock jwt.decode to raise ExpiredTokenError
+        with mock.patch("token_service.dependencies.jwt.decode") as mock_decode:
+            from joserfc.errors import ExpiredTokenError
+
+            mock_decode.side_effect = ExpiredTokenError("Token expired")
+
+            # Execute and Verify
+            with pytest.raises(HTTPException) as excinfo:
+                await jwt_auth("some.expired.jwt")
+            assert excinfo.value.status_code == status.HTTP_401_UNAUTHORIZED
+
+
+@pytest.mark.asyncio
+async def test_user_jwt_authenticator_raises_401_on_bad_signature(
+    UOW, a_persisted_user, oauth_jwt_config, jwt_config, a_jwks_response
+):
+    """Test UserJWTAuthenticator raises 401 for JWT with bad signature."""
+    # Setup
+    with mock.patch("token_service.dependencies.requests") as mock_requests:
+        mock_requests.get.return_value = a_jwks_response
+        jwt_auth = UserJWTAuthenticator(config=oauth_jwt_config, UOW=UOW)
+
+        # Mock jwt.decode to raise BadSignatureError
+        with mock.patch("token_service.dependencies.jwt.decode") as mock_decode:
+            from joserfc.errors import BadSignatureError
+
+            mock_decode.side_effect = BadSignatureError("Invalid signature")
+
+            # Execute and Verify
+            with pytest.raises(HTTPException) as excinfo:
+                await jwt_auth("some.bad.signature.jwt")
+            assert excinfo.value.status_code == status.HTTP_401_UNAUTHORIZED
+
+
+def test_user_jwt_authenticator_factory_roundtrip(config, UOW):
+    """Test UserJWTAuthenticator can be created via factory from config."""
+    # Setup
+    factory = AuthenticatorFactory()
+    auth_config = {"auth_name": "user_jwt", "user_jwt": config["AUTH"]["user_jwt"]}
+
+    # Execute
+    authenticator = factory.make_authenticator(UOW, auth_config)
 
     # Verify
-    assert jwt_auth.UOW is UOW
-    assert jwt_auth.config == oauth_jwt_config
-    assert callable(jwt_auth)
+    assert isinstance(authenticator, UserJWTAuthenticator)
+    assert authenticator.UOW is UOW
+    assert authenticator.config == auth_config["user_jwt"]
 
 
 def test_user_jwt_authenticator_is_registered_in_factory():
