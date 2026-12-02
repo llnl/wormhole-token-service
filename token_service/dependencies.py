@@ -17,7 +17,7 @@ from fastapi import (
 from fastapi.responses import RedirectResponse
 from joserfc import jwt
 from joserfc.jwk import KeySet
-from joserfc.errors import DecodeError, InvalidClaimError, MissingClaimError
+from joserfc.errors import JoseError
 from typing import Annotated
 from types import MethodType
 from authlib.integrations.starlette_client import StarletteOAuth2App, OAuth
@@ -412,30 +412,18 @@ class BaseJWTAuthenticator:
             Validated claims dictionary
 
         Raises:
-            HTTPException: If JWT is invalid or claims validation fails
+            HTTPException: 401 if JWT is invalid, expired, bad signature, or claims fail
         """
         try:
             token = jwt.decode(token_string, self.get_jwks())
-        except DecodeError as e:
-            logger.error(f"Decode error: {e}")
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-            )
-
-        try:
             self.claims_registry.validate(token.claims)
-        except InvalidClaimError as e:
-            logger.error(f"Invalid claim: {e}")
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            )
-        except MissingClaimError as e:
-            logger.error(f"Missing claim: {e}")
+            return token.claims
+        except JoseError as e:
+            logger.error(f"JWT validation failed: {e}")
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid or expired token",
             )
-
-        return token.claims
 
 
 @define(slots=False)
