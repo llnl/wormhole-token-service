@@ -264,7 +264,7 @@ async def test_user_jwt_authenticator_validates_issuer(
             mock_token = mock.MagicMock()
             mock_token.claims = {
                 "sub": a_persisted_user.uid,
-                "iss": "https://wrong-issuer.com"  # Wrong issuer
+                "iss": "https://wrong-issuer.com",  # Wrong issuer
             }
             mock_decode.return_value = mock_token
 
@@ -291,7 +291,7 @@ async def test_user_jwt_authenticator_accepts_valid_issuer(
             mock_token = mock.MagicMock()
             mock_token.claims = {
                 "sub": a_persisted_user.uid,
-                "iss": "https://expected-issuer.com"  # Correct issuer
+                "iss": "https://expected-issuer.com",  # Correct issuer
             }
             mock_decode.return_value = mock_token
 
@@ -318,7 +318,7 @@ async def test_user_jwt_authenticator_validates_audience(
             mock_token = mock.MagicMock()
             mock_token.claims = {
                 "sub": a_persisted_user.uid,
-                "aud": "wrong-audience"  # Wrong audience
+                "aud": "wrong-audience",  # Wrong audience
             }
             mock_decode.return_value = mock_token
 
@@ -345,7 +345,7 @@ async def test_user_jwt_authenticator_accepts_valid_audience(
             mock_token = mock.MagicMock()
             mock_token.claims = {
                 "sub": a_persisted_user.uid,
-                "aud": "wormhole-api"  # Correct audience
+                "aud": "wormhole-api",  # Correct audience
             }
             mock_decode.return_value = mock_token
 
@@ -372,7 +372,7 @@ async def test_user_jwt_authenticator_accepts_multiple_audiences(
             mock_token = mock.MagicMock()
             mock_token.claims = {
                 "sub": a_persisted_user.uid,
-                "aud": "web"  # Matches one of the audiences
+                "aud": "web",  # Matches one of the audiences
             }
             mock_decode.return_value = mock_token
 

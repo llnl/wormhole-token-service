@@ -385,7 +385,7 @@ class BaseJWTAuthenticator:
         if aud := self.config.get("audience"):
             options["aud"] = {
                 "essential": True,
-                "values": aud if isinstance(aud, list) else [aud]
+                "values": aud if isinstance(aud, list) else [aud],
             }
 
         return jwt.JWTClaimsRegistry(**options)
