@@ -150,7 +150,7 @@ class AuthenticatorFactory:
             "base_auth": BaseUserAuthDependency,
             "authlib_oidc": AuthLibOIDCAuthenticator,
             "local_dev": LocalDevAuthenticator,
-            "jwt": UserJWTAuthenticator,
+            "user_jwt": UserJWTAuthenticator,  # Matches AUTH.user_jwt config section
         }
 
     def make_authenticator(self, uow, config):

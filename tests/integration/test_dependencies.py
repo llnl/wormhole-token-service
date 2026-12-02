@@ -234,8 +234,17 @@ async def test_user_jwt_authenticator_can_be_instantiated(UOW, oauth_jwt_config)
 def test_user_jwt_authenticator_is_registered_in_factory():
     """Test UserJWTAuthenticator is registered in the factory."""
     factory = AuthenticatorFactory()
-    assert "jwt" in factory.authenticators
-    assert factory.authenticators["jwt"] is UserJWTAuthenticator
+    assert "user_jwt" in factory.authenticators
+    assert factory.authenticators["user_jwt"] is UserJWTAuthenticator
+
+
+def test_user_jwt_is_registered_with_the_factory(config):
+    """Registration plus a matching config table.
+
+    make_authenticator does config[auth_name], so a registered authenticator
+    with no settings.toml section of the same name is a startup KeyError.
+    """
+    assert "user_jwt" in config["AUTH"]
 
 
 def make_kerberos_authenticator(UOW, **config):
