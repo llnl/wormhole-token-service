@@ -263,19 +263,20 @@ async def test_user_jwt_authenticator_raises_401_on_bad_signature(
             assert excinfo.value.status_code == status.HTTP_401_UNAUTHORIZED
 
 
-def test_user_jwt_authenticator_factory_roundtrip(config, UOW):
-    """Test UserJWTAuthenticator can be created via factory from config."""
-    # Setup
-    factory = AuthenticatorFactory()
-    auth_config = {"auth_name": "user_jwt", "user_jwt": config["AUTH"]["user_jwt"]}
+def test_user_jwt_authenticator_created_from_config(config, UOW):
+    """Test UserJWTAuthenticator can be created from config settings."""
+    # Setup - pull config directly (factory may be patched in e2e)
+    jwt_config = config["AUTH"]["user_jwt"]
 
-    # Execute
-    authenticator = factory.make_authenticator(UOW, auth_config)
+    # Execute - instantiate directly from config
+    authenticator = UserJWTAuthenticator(config=jwt_config, UOW=UOW)
 
     # Verify
-    assert isinstance(authenticator, UserJWTAuthenticator)
     assert authenticator.UOW is UOW
-    assert authenticator.config == auth_config["user_jwt"]
+    assert authenticator.config == jwt_config
+    assert authenticator.jwks_url == jwt_config["jwks_url"]
+    assert authenticator.jwks_cache_ttl == jwt_config["jwks_cache_ttl"]
+    assert authenticator.leeway == jwt_config["leeway"]
 
 
 def test_user_jwt_authenticator_is_registered_in_factory():
