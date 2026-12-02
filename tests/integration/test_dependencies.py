@@ -399,6 +399,26 @@ async def test_user_jwt_authenticator_works_without_issuer_or_audience(
         assert user.uid == a_persisted_user.uid
 
 
+@pytest.mark.asyncio
+async def test_user_jwt_authenticator_uses_jwks_when_provided(
+    UOW, a_persisted_user, oauth_jwt_config, jwt_config, a_jwt
+):
+    """Test UserJWTAuthenticator uses in-memory JWKS instead of fetching remotely."""
+    # Setup
+    from joserfc.jwk import KeySet
+
+    jwks = KeySet.import_key_set(jwt_config.jwks.keys)
+    jwt_auth = UserJWTAuthenticator(config=oauth_jwt_config, UOW=UOW, jwks=jwks)
+
+    # Execute
+    with mock.patch("token_service.dependencies.requests") as mock_requests:
+        user = await jwt_auth(a_jwt)
+
+    # Verify
+    mock_requests.get.assert_not_called()
+    assert user.uid == a_persisted_user.uid
+
+
 def make_kerberos_authenticator(UOW, **config):
     from token_service.dependencies import KerberosAuthenticator
 

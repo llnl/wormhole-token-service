@@ -405,15 +405,27 @@ class BaseJWTAuthenticator:
         """Fetch JWKS from remote URL.
 
         This method is wrapped with a timed LRU cache in __attrs_post_init__.
+
+        Raises:
+            HTTPException: 503 if JWKS fetch times out or fails
         """
         # TODO make timeout configurable
-        resp = requests.get(f"{self.jwks_url}", timeout=5)
         try:
+            resp = requests.get(f"{self.jwks_url}", timeout=5)
             resp.raise_for_status()
-        except requests.exceptions.HTTPException:
-            logger.error(f"Failed fetching jwks.json from {self.jwks_url}")
+        except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as e:
+            logger.error(
+                f"Timeout or connection error fetching JWKS from {self.jwks_url}: {e}"
+            )
             raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Unable to fetch JWKS for token validation",
+            )
+        except requests.exceptions.HTTPError as e:
+            logger.error(f"HTTP error fetching jwks.json from {self.jwks_url}: {e}")
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="JWKS service unavailable",
             )
 
         return KeySet.import_key_set(resp.json())
@@ -450,12 +462,28 @@ class UserJWTAuthenticator(BaseJWTAuthenticator, BaseUserAuthDependency):
     looking up the user in the database via the 'sub' claim.
 
     Compatible with BaseUserAuthDependency for use in AuthenticatorFactory.
+
+    Can use either remote JWKS (via get_jwks) or in-memory JWKS (via jwks parameter).
+    In-memory JWKS avoids deadlock when validating self-issued tokens.
     """
 
     UOW: BaseUOW
+    jwks: KeySet = field(default=None, kw_only=True)
 
     def __hash__(self):
         return hash(self.__class__.__name__)
+
+    def get_jwks(self) -> KeySet:
+        """Get JWKS - use in-memory jwks if provided, otherwise fetch remotely.
+
+        When validating self-issued tokens, pass jwks to avoid deadlock
+        in single-worker deployments (service can't respond to its own
+        HTTP request while blocked waiting).
+        """
+        if self.jwks is not None:
+            return self.jwks
+        # Fall back to parent's remote fetch
+        return super().get_jwks()
 
     async def __call__(
         self, x_auth_request_access_token: Annotated[str, Header()]
