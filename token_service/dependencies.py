@@ -447,7 +447,7 @@ class BaseJWTAuthenticator:
             self.claims_registry.validate(token.claims)
             return token.claims
         except JoseError as e:
-            logger.error(f"JWT validation failed: {e}")
+            logger.info(f"JWT validation failed: {e}")
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid or expired token",
