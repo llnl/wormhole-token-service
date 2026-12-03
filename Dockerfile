@@ -2,7 +2,7 @@ FROM python:3.11-slim-bookworm
 
 WORKDIR /app
 
-ARG project_version="0.2.6"
+ARG project_version="0.3.0"
 
 COPY pyproject.toml pyproject.toml
 COPY uv.lock uv.lock

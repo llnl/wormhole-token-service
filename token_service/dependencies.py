@@ -17,7 +17,7 @@ from fastapi import (
 from fastapi.responses import RedirectResponse
 from joserfc import jwt
 from joserfc.jwk import KeySet
-from joserfc.errors import InvalidClaimError, MissingClaimError
+from joserfc.errors import JoseError
 from typing import Annotated
 from types import MethodType
 from authlib.integrations.starlette_client import StarletteOAuth2App, OAuth
@@ -150,6 +150,7 @@ class AuthenticatorFactory:
             "base_auth": BaseUserAuthDependency,
             "authlib_oidc": AuthLibOIDCAuthenticator,
             "local_dev": LocalDevAuthenticator,
+            "user_jwt": UserJWTAuthenticator,  # Matches AUTH.user_jwt config section
         }
 
     def make_authenticator(self, uow, config):
@@ -336,13 +337,19 @@ def require_admin_identity_role(admin_token_auth: AdminTokenAuthenticator):
 
 
 @define(slots=False)
-class JWTAuthenticator:
+class BaseJWTAuthenticator:
+    """Base class for JWT authentication.
+
+    Handles core JWT validation logic including JWKS fetching, caching,
+    signature verification, and claims validation. Subclasses override
+    __call__() to transform validated claims into domain objects.
+    """
+
     config: dict
-    UOW: BaseUOW
-    jwks_url: str = field()
-    jwks_cache_ttl: int = field()
-    leeway: int = field()
-    claims_registry: jwt.JWTClaimsRegistry = field()
+    jwks_url: str = field(kw_only=True)
+    jwks_cache_ttl: int = field(kw_only=True)
+    leeway: int = field(kw_only=True)
+    claims_registry: jwt.JWTClaimsRegistry = field(kw_only=True)
 
     def __hash__(self):
         return hash(self.__class__.__name__)
@@ -354,7 +361,6 @@ class JWTAuthenticator:
     @jwks_cache_ttl.default
     def _jwks_cache_ttl(self):
         """Cache lifetime in seconds."""
-
         return self.config.get("jwks_cache_ttl", 300)
 
     @leeway.default
@@ -363,60 +369,147 @@ class JWTAuthenticator:
 
     @claims_registry.default
     def _claims_registry(self):
-        return jwt.JWTClaimsRegistry(
-            sub={"essential": True},
-            leeway=self.leeway,
-        )
+        """Build claims registry with optional aud/iss validation.
+
+        Checks config for 'issuer' and 'audience' to enable validation.
+        This allows different authenticator instances to have different
+        validation requirements (e.g., strict for oauth2-proxy, relaxed for users).
+        """
+        options = {"sub": {"essential": True}, "leeway": self.leeway}
+
+        # Optional issuer validation
+        if iss := self.config.get("issuer"):
+            options["iss"] = {"essential": True, "value": iss}
+
+        # Optional audience validation (can be string or list)
+        if aud := self.config.get("audience"):
+            options["aud"] = {
+                "essential": True,
+                "values": aud if isinstance(aud, list) else [aud],
+            }
+
+        return jwt.JWTClaimsRegistry(**options)
 
     def __attrs_post_init__(self):
         """Attrs post init.
 
         Wrap the existing get_jwks method in a timed cache
         """
-
+        # Use the subclass name for the cache key
         wrapped = MethodType(
-            timed_lru_cache(self.jwks_cache_ttl)(JWTAuthenticator.get_jwks), self
+            timed_lru_cache(self.jwks_cache_ttl)(self.__class__.get_jwks), self
         )
         object.__setattr__(self, "get_jwks", wrapped)
 
     def get_jwks(self) -> KeySet:
+        """Fetch JWKS from remote URL.
+
+        This method is wrapped with a timed LRU cache in __attrs_post_init__.
+
+        Raises:
+            HTTPException: 503 if JWKS fetch times out or fails
+        """
         # TODO make timeout configurable
-        resp = requests.get(f"{self.jwks_url}", timeout=5)
         try:
+            resp = requests.get(f"{self.jwks_url}", timeout=5)
             resp.raise_for_status()
-        except requests.exceptions.HTTPException:
-            logger.error(f"Failed fetching jwks.json from {self.jwks_url}")
+        except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as e:
+            logger.error(
+                f"Timeout or connection error fetching JWKS from {self.jwks_url}: {e}"
+            )
             raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Unable to fetch JWKS for token validation",
+            )
+        except requests.exceptions.HTTPError as e:
+            logger.error(f"HTTP error fetching jwks.json from {self.jwks_url}: {e}")
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="JWKS service unavailable",
             )
 
         return KeySet.import_key_set(resp.json())
 
+    def _validate_jwt(self, token_string: str) -> dict:
+        """Validate JWT and return claims dict.
+
+        Args:
+            token_string: Raw JWT string
+
+        Returns:
+            Validated claims dictionary
+
+        Raises:
+            HTTPException: 401 if JWT is invalid, expired, bad signature, or claims fail
+        """
+        try:
+            token = jwt.decode(token_string, self.get_jwks())
+            self.claims_registry.validate(token.claims)
+            return token.claims
+        except JoseError as e:
+            logger.info(f"JWT validation failed: {e}")
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid or expired token",
+            )
+
+
+@define(slots=False)
+class UserJWTAuthenticator(BaseJWTAuthenticator, BaseUserAuthDependency):
+    """JWT authenticator that returns User objects.
+
+    Validates JWTs and transforms claims into User domain objects by
+    looking up the user in the database via the 'sub' claim.
+
+    Compatible with BaseUserAuthDependency for use in AuthenticatorFactory.
+
+    Can use either remote JWKS (via get_jwks) or in-memory JWKS (via jwks parameter).
+    In-memory JWKS avoids deadlock when validating self-issued tokens.
+    """
+
+    UOW: BaseUOW
+    jwks: KeySet = field(default=None, kw_only=True)
+
+    def __hash__(self):
+        return hash(self.__class__.__name__)
+
+    def get_jwks(self) -> KeySet:
+        """Get JWKS - use in-memory jwks if provided, otherwise fetch remotely.
+
+        When validating self-issued tokens, pass jwks to avoid deadlock
+        in single-worker deployments (service can't respond to its own
+        HTTP request while blocked waiting).
+        """
+        if self.jwks is not None:
+            return self.jwks
+        # Fall back to parent's remote fetch
+        return super().get_jwks()
+
     async def __call__(
         self, x_auth_request_access_token: Annotated[str, Header()]
     ) -> User:
-        """Performs jwt authentication."""
+        """Performs JWT authentication and returns User.
 
-        token = jwt.decode(x_auth_request_access_token, self.get_jwks())
+        Args:
+            x_auth_request_access_token: JWT from header (oauth2-proxy convention)
 
-        try:
-            self.claims_registry.validate(token.claims)
-        except InvalidClaimError as e:
-            logger.error(f"Invalid claim: {e}")
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            )
-        except MissingClaimError as e:
-            logger.error(f"Missing claim: {e}")
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-            )
+        Returns:
+            Authenticated User object
+
+        Raises:
+            HTTPException: If authentication fails
+        """
+        claims = self._validate_jwt(x_auth_request_access_token)
 
         with self.UOW() as uow:
             try:
-                return get_user(uow, token.claims["sub"])
+                return get_user(uow, claims["sub"])
             except NotFound:
                 raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)
+
+    def setup(self, app: FastAPI) -> None:
+        """No setup needed for JWT auth (no middleware or routes required)."""
+        pass
 
 
 @define(slots=False)

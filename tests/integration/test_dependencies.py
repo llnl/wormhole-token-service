@@ -11,7 +11,7 @@ from token_service.dependencies import (
     AuthenticatorFactory,
     LocalDevAuthenticator,
     require_admin,
-    JWTAuthenticator,
+    UserJWTAuthenticator,
 )
 
 # Treat unawaited coroutine warnings as errors for this file
@@ -131,13 +131,14 @@ def test_local_dev_is_registered_with_the_factory(config):
 
 
 @pytest.mark.asyncio
-async def test_jwt_authenticator(
+async def test_user_jwt_authenticator(
     UOW, a_persisted_user, oauth_jwt_config, jwt_config, a_jwks_response, a_jwt
 ):
+    """Test UserJWTAuthenticator returns User object for valid JWT."""
     # Setup/Execute
     with mock.patch("token_service.dependencies.requests") as mock_requests:
         mock_requests.get.return_value = a_jwks_response
-        jwt_auth = JWTAuthenticator(oauth_jwt_config, UOW)
+        jwt_auth = UserJWTAuthenticator(config=oauth_jwt_config, UOW=UOW)
         user = await jwt_auth(a_jwt)
 
     # Verify
@@ -146,13 +147,14 @@ async def test_jwt_authenticator(
 
 
 @pytest.mark.asyncio
-async def test_jwt_authenticator_caches_jwks_call(
+async def test_user_jwt_authenticator_caches_jwks_call(
     UOW, a_persisted_user, oauth_jwt_config, jwt_config, a_jwks_response, a_jwt
 ):
+    """Test UserJWTAuthenticator caches JWKS fetches."""
     # Setup/Execute
     with mock.patch("token_service.dependencies.requests") as mock_requests:
         mock_requests.get.return_value = a_jwks_response
-        jwt_auth = JWTAuthenticator(oauth_jwt_config, UOW)
+        jwt_auth = UserJWTAuthenticator(config=oauth_jwt_config, UOW=UOW)
         await jwt_auth(a_jwt)
         assert mock_requests.get.call_count == 1
 
@@ -162,20 +164,307 @@ async def test_jwt_authenticator_caches_jwks_call(
 
 
 @pytest.mark.asyncio
-async def test_jwt_authenticator_jwks_cache_expires_after_duration(
+async def test_user_jwt_authenticator_jwks_cache_expires_after_duration(
     UOW, a_persisted_user, oauth_jwt_config, jwt_config, a_jwks_response, a_jwt
 ):
+    """Test UserJWTAuthenticator cache expiration."""
     # Setup/Execute
     with mock.patch("token_service.dependencies.requests") as mock_requests:
         ttl = 0.2
         mock_requests.get.return_value = a_jwks_response
-        jwt_auth = JWTAuthenticator(oauth_jwt_config, UOW, jwks_cache_ttl=ttl)
+        config = {**oauth_jwt_config, "jwks_cache_ttl": ttl}
+        jwt_auth = UserJWTAuthenticator(config=config, UOW=UOW)
         await jwt_auth(a_jwt)
         assert mock_requests.get.call_count == 1
 
         time.sleep(ttl)
         await jwt_auth(a_jwt)
         assert mock_requests.get.call_count == 2
+
+
+@pytest.mark.asyncio
+async def test_user_jwt_authenticator_raises_401_when_user_not_found(
+    UOW, oauth_jwt_config, jwt_config, a_jwks_response, a_jwt
+):
+    """Test UserJWTAuthenticator raises 401 when user doesn't exist in DB."""
+    # Setup
+    with mock.patch("token_service.dependencies.requests") as mock_requests:
+        mock_requests.get.return_value = a_jwks_response
+        jwt_auth = UserJWTAuthenticator(config=oauth_jwt_config, UOW=UOW)
+
+        with mock.patch("token_service.dependencies.get_user") as mock_get_user:
+            from token_service.services import NotFound
+
+            mock_get_user.side_effect = NotFound("User not found")
+
+            # Execute and Verify
+            with pytest.raises(HTTPException) as excinfo:
+                await jwt_auth(a_jwt)
+            assert excinfo.value.status_code == status.HTTP_401_UNAUTHORIZED
+
+
+@pytest.mark.asyncio
+async def test_user_jwt_authenticator_raises_401_on_invalid_jwt(
+    UOW, oauth_jwt_config, jwt_config, a_jwks_response
+):
+    """Test UserJWTAuthenticator raises 401 for invalid JWT."""
+    # Setup
+    with mock.patch("token_service.dependencies.requests") as mock_requests:
+        mock_requests.get.return_value = a_jwks_response
+        jwt_auth = UserJWTAuthenticator(config=oauth_jwt_config, UOW=UOW)
+
+        # Execute and Verify
+        with pytest.raises(HTTPException) as excinfo:
+            await jwt_auth("invalid.jwt.token")
+        assert excinfo.value.status_code == status.HTTP_401_UNAUTHORIZED
+
+
+@pytest.mark.asyncio
+async def test_user_jwt_authenticator_raises_401_on_expired_token(
+    UOW, a_persisted_user, oauth_jwt_config, jwt_config, a_jwks_response
+):
+    """Test UserJWTAuthenticator raises 401 for expired JWT."""
+    # Setup
+    with mock.patch("token_service.dependencies.requests") as mock_requests:
+        mock_requests.get.return_value = a_jwks_response
+        jwt_auth = UserJWTAuthenticator(config=oauth_jwt_config, UOW=UOW)
+
+        # Mock jwt.decode to raise ExpiredTokenError
+        with mock.patch("token_service.dependencies.jwt.decode") as mock_decode:
+            from joserfc.errors import ExpiredTokenError
+
+            mock_decode.side_effect = ExpiredTokenError("Token expired")
+
+            # Execute and Verify
+            with pytest.raises(HTTPException) as excinfo:
+                await jwt_auth("some.expired.jwt")
+            assert excinfo.value.status_code == status.HTTP_401_UNAUTHORIZED
+
+
+@pytest.mark.asyncio
+async def test_user_jwt_authenticator_raises_401_on_bad_signature(
+    UOW, a_persisted_user, oauth_jwt_config, jwt_config, a_jwks_response
+):
+    """Test UserJWTAuthenticator raises 401 for JWT with bad signature."""
+    # Setup
+    with mock.patch("token_service.dependencies.requests") as mock_requests:
+        mock_requests.get.return_value = a_jwks_response
+        jwt_auth = UserJWTAuthenticator(config=oauth_jwt_config, UOW=UOW)
+
+        # Mock jwt.decode to raise BadSignatureError
+        with mock.patch("token_service.dependencies.jwt.decode") as mock_decode:
+            from joserfc.errors import BadSignatureError
+
+            mock_decode.side_effect = BadSignatureError("Invalid signature")
+
+            # Execute and Verify
+            with pytest.raises(HTTPException) as excinfo:
+                await jwt_auth("some.bad.signature.jwt")
+            assert excinfo.value.status_code == status.HTTP_401_UNAUTHORIZED
+
+
+def test_user_jwt_authenticator_created_from_config(config, UOW):
+    """Test UserJWTAuthenticator can be created from config settings."""
+    # Setup - pull config directly (factory may be patched in e2e)
+    jwt_config = config["AUTH"]["user_jwt"]
+
+    # Execute - instantiate directly from config
+    authenticator = UserJWTAuthenticator(config=jwt_config, UOW=UOW)
+
+    # Verify
+    assert authenticator.UOW is UOW
+    assert authenticator.config == jwt_config
+    assert authenticator.jwks_url == jwt_config["jwks_url"]
+    assert authenticator.jwks_cache_ttl == jwt_config["jwks_cache_ttl"]
+    assert authenticator.leeway == jwt_config["leeway"]
+
+
+def test_user_jwt_authenticator_is_registered_in_factory():
+    """Test UserJWTAuthenticator is registered in the factory."""
+    factory = AuthenticatorFactory()
+    assert "user_jwt" in factory.authenticators
+    assert factory.authenticators["user_jwt"] is UserJWTAuthenticator
+
+
+def test_user_jwt_is_registered_with_the_factory(config):
+    """Registration plus a matching config table.
+
+    make_authenticator does config[auth_name], so a registered authenticator
+    with no settings.toml section of the same name is a startup KeyError.
+    """
+    assert "user_jwt" in config["AUTH"]
+
+
+@pytest.mark.asyncio
+async def test_user_jwt_authenticator_validates_issuer(
+    UOW, a_persisted_user, oauth_jwt_config, a_jwks_response
+):
+    """Test UserJWTAuthenticator validates issuer claim when configured."""
+    # Setup
+    config_with_issuer = {**oauth_jwt_config, "issuer": "https://expected-issuer.com"}
+
+    with mock.patch("token_service.dependencies.requests") as mock_requests:
+        mock_requests.get.return_value = a_jwks_response
+        jwt_auth = UserJWTAuthenticator(config=config_with_issuer, UOW=UOW)
+
+        # Mock JWT with wrong issuer
+        with mock.patch("token_service.dependencies.jwt.decode") as mock_decode:
+            mock_token = mock.MagicMock()
+            mock_token.claims = {
+                "sub": a_persisted_user.uid,
+                "iss": "https://wrong-issuer.com",  # Wrong issuer
+            }
+            mock_decode.return_value = mock_token
+
+            # Execute and Verify
+            with pytest.raises(HTTPException) as excinfo:
+                await jwt_auth("some.jwt.token")
+            assert excinfo.value.status_code == status.HTTP_401_UNAUTHORIZED
+
+
+@pytest.mark.asyncio
+async def test_user_jwt_authenticator_accepts_valid_issuer(
+    UOW, a_persisted_user, oauth_jwt_config, a_jwks_response
+):
+    """Test UserJWTAuthenticator accepts JWT with correct issuer."""
+    # Setup
+    config_with_issuer = {**oauth_jwt_config, "issuer": "https://expected-issuer.com"}
+
+    with mock.patch("token_service.dependencies.requests") as mock_requests:
+        mock_requests.get.return_value = a_jwks_response
+        jwt_auth = UserJWTAuthenticator(config=config_with_issuer, UOW=UOW)
+
+        # Mock JWT with correct issuer
+        with mock.patch("token_service.dependencies.jwt.decode") as mock_decode:
+            mock_token = mock.MagicMock()
+            mock_token.claims = {
+                "sub": a_persisted_user.uid,
+                "iss": "https://expected-issuer.com",  # Correct issuer
+            }
+            mock_decode.return_value = mock_token
+
+            with mock.patch.object(jwt_auth.claims_registry, "validate"):
+                # Execute
+                user = await jwt_auth("some.jwt.token")
+                assert user.uid == a_persisted_user.uid
+
+
+@pytest.mark.asyncio
+async def test_user_jwt_authenticator_validates_audience(
+    UOW, a_persisted_user, oauth_jwt_config, a_jwks_response
+):
+    """Test UserJWTAuthenticator validates audience claim when configured."""
+    # Setup
+    config_with_aud = {**oauth_jwt_config, "audience": "wormhole-api"}
+
+    with mock.patch("token_service.dependencies.requests") as mock_requests:
+        mock_requests.get.return_value = a_jwks_response
+        jwt_auth = UserJWTAuthenticator(config=config_with_aud, UOW=UOW)
+
+        # Mock JWT with wrong audience
+        with mock.patch("token_service.dependencies.jwt.decode") as mock_decode:
+            mock_token = mock.MagicMock()
+            mock_token.claims = {
+                "sub": a_persisted_user.uid,
+                "aud": "wrong-audience",  # Wrong audience
+            }
+            mock_decode.return_value = mock_token
+
+            # Execute and Verify
+            with pytest.raises(HTTPException) as excinfo:
+                await jwt_auth("some.jwt.token")
+            assert excinfo.value.status_code == status.HTTP_401_UNAUTHORIZED
+
+
+@pytest.mark.asyncio
+async def test_user_jwt_authenticator_accepts_valid_audience(
+    UOW, a_persisted_user, oauth_jwt_config, a_jwks_response
+):
+    """Test UserJWTAuthenticator accepts JWT with correct audience."""
+    # Setup - add audience to config
+    config_with_aud = {**oauth_jwt_config, "audience": "wormhole-api"}
+
+    with mock.patch("token_service.dependencies.requests") as mock_requests:
+        mock_requests.get.return_value = a_jwks_response
+        jwt_auth = UserJWTAuthenticator(config=config_with_aud, UOW=UOW)
+
+        # Mock JWT with correct audience
+        with mock.patch("token_service.dependencies.jwt.decode") as mock_decode:
+            mock_token = mock.MagicMock()
+            mock_token.claims = {
+                "sub": a_persisted_user.uid,
+                "aud": "wormhole-api",  # Correct audience
+            }
+            mock_decode.return_value = mock_token
+
+            with mock.patch.object(jwt_auth.claims_registry, "validate"):
+                # Execute
+                user = await jwt_auth("some.jwt.token")
+                assert user.uid == a_persisted_user.uid
+
+
+@pytest.mark.asyncio
+async def test_user_jwt_authenticator_accepts_multiple_audiences(
+    UOW, a_persisted_user, oauth_jwt_config, a_jwks_response
+):
+    """Test UserJWTAuthenticator accepts JWT when audience matches one of multiple."""
+    # Setup - add multiple audiences to config
+    config_with_aud = {**oauth_jwt_config, "audience": ["api", "web", "mobile"]}
+
+    with mock.patch("token_service.dependencies.requests") as mock_requests:
+        mock_requests.get.return_value = a_jwks_response
+        jwt_auth = UserJWTAuthenticator(config=config_with_aud, UOW=UOW)
+
+        # Mock JWT with one of the valid audiences
+        with mock.patch("token_service.dependencies.jwt.decode") as mock_decode:
+            mock_token = mock.MagicMock()
+            mock_token.claims = {
+                "sub": a_persisted_user.uid,
+                "aud": "web",  # Matches one of the audiences
+            }
+            mock_decode.return_value = mock_token
+
+            with mock.patch.object(jwt_auth.claims_registry, "validate"):
+                # Execute
+                user = await jwt_auth("some.jwt.token")
+                assert user.uid == a_persisted_user.uid
+
+
+@pytest.mark.asyncio
+async def test_user_jwt_authenticator_works_without_issuer_or_audience(
+    UOW, a_persisted_user, oauth_jwt_config, a_jwks_response, a_jwt
+):
+    """Test UserJWTAuthenticator works when issuer/audience not configured."""
+    # Setup
+    with mock.patch("token_service.dependencies.requests") as mock_requests:
+        mock_requests.get.return_value = a_jwks_response
+        jwt_auth = UserJWTAuthenticator(config=oauth_jwt_config, UOW=UOW)
+
+        # Execute with real JWT (no iss/aud required)
+        user = await jwt_auth(a_jwt)
+
+        # Verify
+        assert user.uid == a_persisted_user.uid
+
+
+@pytest.mark.asyncio
+async def test_user_jwt_authenticator_uses_jwks_when_provided(
+    UOW, a_persisted_user, oauth_jwt_config, jwt_config, a_jwt
+):
+    """Test UserJWTAuthenticator uses in-memory JWKS instead of fetching remotely."""
+    # Setup
+    from joserfc.jwk import KeySet
+
+    jwks = KeySet.import_key_set(jwt_config.jwks.keys)
+    jwt_auth = UserJWTAuthenticator(config=oauth_jwt_config, UOW=UOW, jwks=jwks)
+
+    # Execute
+    with mock.patch("token_service.dependencies.requests") as mock_requests:
+        user = await jwt_auth(a_jwt)
+
+    # Verify
+    mock_requests.get.assert_not_called()
+    assert user.uid == a_persisted_user.uid
 
 
 def make_kerberos_authenticator(UOW, **config):
