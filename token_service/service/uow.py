@@ -24,11 +24,9 @@ class AlreadyExists(UOWException):
     """Already Exists Error."""
 
 
-
 @define
 class NotFound(UOWException):
     """Already Exists Error."""
-
 
 
 @define

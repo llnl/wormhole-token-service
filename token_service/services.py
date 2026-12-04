@@ -1,6 +1,5 @@
 """Service Layer for Token Service."""
 
-
 import bcrypt
 import pendulum
 from attrs import define
@@ -30,17 +29,14 @@ class NotFound(ServiceException):
     """Not found."""
 
 
-
 @define
 class AlreadyExists(ServiceException):
     """Creation Error."""
 
 
-
 @define
 class InvalidToken(ServiceException):
     """Invalid Token."""
-
 
 
 def matches(token_val: str, token: models.Token) -> bool:

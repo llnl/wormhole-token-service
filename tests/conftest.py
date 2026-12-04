@@ -69,9 +69,7 @@ def make_token(a_user_uid):
             "id": "1",
             "name": "foo",
             "user_uid": a_user_uid,
-            "value": bcrypt.hashpw(b"token", bcrypt.gensalt(12)).decode(
-                "utf-8"
-            ),
+            "value": bcrypt.hashpw(b"token", bcrypt.gensalt(12)).decode("utf-8"),
             "iat": pendulum.now(),
             "nbf": pendulum.now(),
             "exp": pendulum.now().add(days=30),

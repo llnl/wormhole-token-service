@@ -119,7 +119,6 @@ class AuthenticatorNotFound(AuthenticatorFactoryException):
     """Authenticator not found exception."""
 
 
-
 @define
 class BaseUserAuthDependency:
     UOW: BaseUOW

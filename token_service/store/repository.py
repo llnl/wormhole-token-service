@@ -1,6 +1,5 @@
 """Repositories for Token Service."""
 
-
 from attrs import define
 from multimethod import multimethod
 from sqlalchemy import and_, delete, select
