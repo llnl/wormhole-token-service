@@ -11,8 +11,8 @@ class Token(BaseModel):
     iat: float | None = None
     nbf: float | None = None
     exp: float | None = None
-    paths: list[str] | None = list()
-    scopes: list[str] | None = list()
+    paths: list[str] | None = []
+    scopes: list[str] | None = []
     rotatable: bool | None = False
 
 
@@ -33,7 +33,7 @@ class User(BaseModel):
 
 class Group(BaseModel):
     name: str
-    members: list | None = list()
+    members: list | None = []
 
 
 class Scope(BaseModel):
@@ -42,7 +42,7 @@ class Scope(BaseModel):
 
 
 class JWKSet(BaseModel):
-    keys: list[dict] | None = list()
+    keys: list[dict] | None = []
 
 
 class AdminToken(BaseModel):

@@ -83,10 +83,9 @@ def seed_dev_user(args):
 
 
 def generate_jwks(args):
-    if not args.overwrite:
-        if os.path.isdir("jwks"):
-            print("jwks/ directory already exists! Set --overwrite to overwrite")
-            sys.exit(1)
+    if not args.overwrite and os.path.isdir("jwks"):
+        print("jwks/ directory already exists! Set --overwrite to overwrite")
+        sys.exit(1)
 
     # For local development, modify settings.local.toml file to reference these files
     private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)

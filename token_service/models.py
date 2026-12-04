@@ -15,7 +15,7 @@ class Scope:
 
 
 def to_pendulum_dt(val) -> pendulum.DateTime:
-    if isinstance(val, int) or isinstance(val, float):
+    if isinstance(val, (int, float)):
         return pendulum.from_timestamp(val)
     elif isinstance(val, pendulum.DateTime):
         return val

@@ -199,10 +199,10 @@ class SqlAuditRepo(SqlAlchemyRepo):
 
     def list(
         self,
-        order_by: str = None,
-        filters: list = None,
-        offset: int = None,
-        limit: int = None,
+        order_by: str | None = None,
+        filters: list | None = None,
+        offset: int | None = None,
+        limit: int | None = None,
     ) -> list[models.AuditRecord] | None:
         query = select(models.AuditRecord)
         if filters:
