@@ -3,8 +3,9 @@
 Shares `create_token_for_user` with `POST /token`, so the two cannot drift apart.
 """
 
-from fastapi import APIRouter, Depends, Form, status
 from typing import Annotated
+
+from fastapi import APIRouter, Depends, Form, status
 
 from ..dependencies import KerberosAuthenticator
 from ..models import User

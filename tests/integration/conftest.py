@@ -1,11 +1,11 @@
 import pytest
-
 from joserfc import jwt
+
 from token_service import models
 from token_service.auth.kerberos import gss_name
 from token_service.config import settings
-from token_service.store.orm import make_engine, reset_db
 from token_service.service.uow import make_sql_uow
+from token_service.store.orm import make_engine, reset_db
 
 from .krb5_harness import k5test_env, live_env, load_test_config
 

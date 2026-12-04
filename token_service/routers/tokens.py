@@ -1,23 +1,25 @@
-from fastapi import APIRouter, Depends, Form, HTTPException, status, Query
 from typing import Annotated
 
+from fastapi import APIRouter, Depends, Form, HTTPException, Query, status
+
 from token_service import adapter
-from .shared import create_token_for_user
+
 from ..dependencies import BaseUserAuthDependency, TokenAuthenticator, TokenCredentials
 from ..models import User
-from ..pydantic_models import Token as PydanticToken
 from ..pydantic_models import JWTResponse, TokenRotationRequest
+from ..pydantic_models import Token as PydanticToken
 from ..service.uow import BaseUOW
 from ..services import (
-    list_user_tokens,
-    remove_token_by_value,
-    remove_token_by_name,
-    rotate_token,
-    make_rotatable,
-    ServiceException,
-    NotFound,
     InvalidToken,
+    NotFound,
+    ServiceException,
+    list_user_tokens,
+    make_rotatable,
+    remove_token_by_name,
+    remove_token_by_value,
+    rotate_token,
 )
+from .shared import create_token_for_user
 
 
 def make_router(
@@ -120,7 +122,6 @@ def make_router(
             )  # Don't expose that the user does not have access to token
         except ValueError as e:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=e.msg)
-        return
 
     @router.delete("", status_code=status.HTTP_204_NO_CONTENT)
     async def delete_by_name(
@@ -134,6 +135,5 @@ def make_router(
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="Token not found"
             )  # Don't expose that the user does not have access to token
-        return
 
     return router

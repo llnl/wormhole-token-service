@@ -1,17 +1,19 @@
+import asyncio
 import base64
-import pytest
-import json
-import time
 import inspect
-import requests
+import json
 from unittest import mock
+
+import pytest
+import requests
 from fastapi import HTTPException, Response, status
+
 from tests.helpers.fake_deps import fake_handshake
 from token_service.dependencies import (
     AuthenticatorFactory,
     LocalDevAuthenticator,
-    require_admin,
     UserJWTAuthenticator,
+    require_admin,
 )
 
 # Treat unawaited coroutine warnings as errors for this file
@@ -55,7 +57,7 @@ async def test_require_admin_fails_when_not_admin(a_persisted_user):
     wrapped = require_admin(stub_user_auth)
 
     # Execute and Verify
-    with pytest.raises(Exception):
+    with pytest.raises(HTTPException):
         await wrapped()
     assert stub_user_auth.await_count == 1
     assert inspect.iscoroutinefunction(wrapped)
@@ -91,7 +93,7 @@ async def test_local_dev_authenticator_401s_when_user_not_seeded(UOW):
     auth = LocalDevAuthenticator(UOW, {"uid": "never_seeded"})
 
     # Execute and Verify
-    with pytest.raises(Exception) as excinfo:
+    with pytest.raises(HTTPException) as excinfo:
         await auth()
     assert "seed-dev-user" in str(excinfo.value.detail)
 
@@ -177,7 +179,7 @@ async def test_user_jwt_authenticator_jwks_cache_expires_after_duration(
         await jwt_auth(a_jwt)
         assert mock_requests.get.call_count == 1
 
-        time.sleep(ttl)
+        await asyncio.sleep(ttl)
         await jwt_auth(a_jwt)
         assert mock_requests.get.call_count == 2
 
@@ -551,9 +553,8 @@ async def test_incomplete_context_returns_the_continuation_token(UOW):
     ctx.step.return_value = b"continue-me"
     ctx.complete = False
 
-    with fake_handshake(ctx):
-        with pytest.raises(HTTPException) as exc:
-            await auth(response, "Negotiate Z2FyYmFnZQ==")
+    with fake_handshake(ctx), pytest.raises(HTTPException) as exc:
+        await auth(response, "Negotiate Z2FyYmFnZQ==")
 
     assert exc.value.status_code == status.HTTP_401_UNAUTHORIZED
     expected = base64.b64encode(b"continue-me").decode()
@@ -590,9 +591,8 @@ async def test_unseeded_principal_is_401_not_auto_provisioned(UOW):
     ctx.complete = True
     ctx.initiator_name = "nobody-here@EXAMPLE.GOV"
 
-    with fake_handshake(ctx):
-        with pytest.raises(HTTPException) as exc:
-            await auth(response, "Negotiate Z2FyYmFnZQ==")
+    with fake_handshake(ctx), pytest.raises(HTTPException) as exc:
+        await auth(response, "Negotiate Z2FyYmFnZQ==")
 
     assert exc.value.status_code == status.HTTP_401_UNAUTHORIZED
 

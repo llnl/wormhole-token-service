@@ -1,25 +1,27 @@
+from typing import Annotated
+
 from fastapi import APIRouter, Depends, HTTPException, status
-from typing import List, Annotated
 
 from token_service import adapter
+
 from ..dependencies import (
     AdminTokenAuthenticator,
     BaseUserAuthDependency,
     require_admin,
     require_admin_identity_role,
 )
-from ..pydantic_models import User as PydanticUser
 from ..models import User
+from ..pydantic_models import User as PydanticUser
 from ..service.uow import BaseUOW
 from ..services import (
-    create_user,
-    remove_user,
-    list_all_users,
-    add_admin,
-    remove_admin,
-    ServiceException,
-    NotFound,
     AlreadyExists,
+    NotFound,
+    ServiceException,
+    add_admin,
+    create_user,
+    list_all_users,
+    remove_admin,
+    remove_user,
 )
 
 
@@ -36,7 +38,7 @@ def make_router(
     @router.get("", status_code=status.HTTP_200_OK)
     async def list_users(
         _: Annotated[None, Depends(require_admin_identity_role(admin_token_auth))],
-    ) -> List[PydanticUser]:
+    ) -> list[PydanticUser]:
         return [adapter.from_user(user) for user in list_all_users(UOW)]
 
     @router.post("", status_code=status.HTTP_201_CREATED)
@@ -65,7 +67,6 @@ def make_router(
             remove_user(UOW, user_uid)
         except NotFound as e:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=e.msg)
-        return
 
     @router.put("/{user_uid}/admin", status_code=status.HTTP_204_NO_CONTENT)
     async def grant_admin_role(
@@ -75,7 +76,6 @@ def make_router(
             add_admin(UOW, user_uid)
         except NotFound as e:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=e.msg)
-        return
 
     @router.delete("/{user_uid}/admin", status_code=status.HTTP_204_NO_CONTENT)
     async def revoke_admin_role(
@@ -85,6 +85,5 @@ def make_router(
             remove_admin(UOW, user_uid)
         except NotFound as e:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=e.msg)
-        return
 
     return router

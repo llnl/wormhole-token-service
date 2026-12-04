@@ -1,28 +1,29 @@
 """FastAPI Dependencies."""
 
 import base64
+import logging
+from functools import wraps
+from types import MethodType
+from typing import Annotated
+from urllib.parse import unquote
+
 import requests
 from attrs import define, field
-from functools import wraps
-
+from authlib.integrations.starlette_client import OAuth, StarletteOAuth2App
 from fastapi import (
-    FastAPI,
-    Request,
-    HTTPException,
-    Header,
     APIRouter,
+    FastAPI,
+    Header,
+    HTTPException,
+    Request,
     Response,
     status,
 )
 from fastapi.responses import RedirectResponse
 from joserfc import jwt
-from joserfc.jwk import KeySet
 from joserfc.errors import JoseError
-from typing import Annotated
-from types import MethodType
-from authlib.integrations.starlette_client import StarletteOAuth2App, OAuth
+from joserfc.jwk import KeySet
 from starlette.middleware.sessions import SessionMiddleware
-from urllib.parse import unquote
 
 from .auth.kerberos import (
     KerberosAcceptor,
@@ -30,17 +31,16 @@ from .auth.kerberos import (
     KerberosConfig,
     KerberosUnavailableError,
 )
-from .models import User, AdminRole, JWTConfig
+from .models import AdminRole, JWTConfig, User
 from .service.uow import BaseUOW
 from .services import (
+    NotFound,
+    authenticate_admin_token,
     authenticated,
     create_jwt_from_token,
     get_user,
-    authenticate_admin_token,
-    NotFound,
 )
 from .utils import local_username, timed_lru_cache
-import logging
 
 logger = logging.getLogger(__name__)
 
@@ -118,8 +118,6 @@ class AuthenticatorFactoryException(Exception):
 class AuthenticatorNotFound(AuthenticatorFactoryException):
     """Authenticator not found exception."""
 
-    pass
-
 
 @define
 class BaseUserAuthDependency:
@@ -135,7 +133,6 @@ class BaseUserAuthDependency:
         This hook allows for configuring middleware, routing or exception handlers
         that cannot otherwise be performed on initializing the class.
         """
-        pass
 
 
 @define
@@ -509,7 +506,6 @@ class UserJWTAuthenticator(BaseJWTAuthenticator, BaseUserAuthDependency):
 
     def setup(self, app: FastAPI) -> None:
         """No setup needed for JWT auth (no middleware or routes required)."""
-        pass
 
 
 @define(slots=False)

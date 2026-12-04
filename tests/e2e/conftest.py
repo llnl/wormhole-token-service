@@ -1,15 +1,14 @@
-import pytest
-
-from joserfc import jwt
-from tenacity import retry, wait_fixed
 from threading import Thread
 from unittest import mock
 
-from token_service.store.orm import make_engine, reset_db
+import pytest
+from joserfc import jwt
+from tenacity import retry, wait_fixed
+
+from tests.helpers.fake_deps import FakeJWTAuthenticator, FakeOIDCAuthenticator
 from token_service.server import make_server
 from token_service.service.uow import make_sql_uow
-
-from tests.helpers.fake_deps import FakeOIDCAuthenticator, FakeJWTAuthenticator
+from token_service.store.orm import make_engine, reset_db
 
 
 @pytest.fixture(scope="session")
@@ -51,7 +50,7 @@ async def server(config):
         @retry(wait=wait_fixed(3))
         def wait_up():
             if not server.started:
-                raise
+                raise RuntimeError("Server not started")
 
         wait_up()
         yield f"http://{server.config.host}:{server.config.port}"

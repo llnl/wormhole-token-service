@@ -1,28 +1,29 @@
-from attrs import define, field
 import json
+
 import uvicorn
-from fastapi_offline import FastAPIOffline
+from attrs import define, field
 from fastapi import APIRouter
 from fastapi.openapi.utils import get_openapi
+from fastapi_offline import FastAPIOffline
 
 from token_service import __version__
-from .dependencies import (
-    AuthenticatorFactory,
-    UserJWTAuthenticator,
-    TokenAuthenticator,
-    AdminTokenAuthenticator,
-)
 
-from .models import JWTConfig
-from .routers.tokens import make_router as make_token_router
+from .dependencies import (
+    AdminTokenAuthenticator,
+    AuthenticatorFactory,
+    TokenAuthenticator,
+    UserJWTAuthenticator,
+)
+from .internal.groups import make_router as make_admin_group_router
 from .internal.tokens import make_router as make_admin_token_router
 from .internal.users import make_router as make_admin_user_router
-from .internal.groups import make_router as make_admin_group_router
-from .routers.well_known import make_router as make_well_known_router
-from .routers.mfa import make_router as make_mfa_router
+from .models import JWTConfig
 from .routers.config import make_router as make_config_router
-from .store.orm import make_engine
+from .routers.mfa import make_router as make_mfa_router
+from .routers.tokens import make_router as make_token_router
+from .routers.well_known import make_router as make_well_known_router
 from .service.uow import make_sql_uow
+from .store.orm import make_engine
 
 
 @define

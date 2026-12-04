@@ -1,10 +1,12 @@
-import pytest
-
-import pendulum
-import bcrypt
 import uuid
+
+import bcrypt
+import pendulum
+import pytest
 from joserfc import jwt
-from token_service import services, models
+
+from token_service import models, services
+from token_service.store import repository
 
 
 @pytest.fixture
@@ -219,7 +221,6 @@ def test_token_default_expiration_is_30_days(
 
     # Execute
     plain_token = services.create_token(UOW, token, [scope.name])
-    token_id, token_plain = plain_token.split(".")
 
     # Verify
     with UOW() as uow:
@@ -265,11 +266,12 @@ def test_create_token_fails_when_invalid_scope(
         uow.scope_repo.add(scope)
     _, original_token = plain_token.split(".")
     token = make_token(value=original_token)  # make pre hash token
-    bad_scope = make_scope(name="bad_scope")
 
     # Execute and Verify
-    with pytest.raises(Exception):
-        _ = services.create_token(UOW, token, [bad_scope])
+    # The repository's NotFound escapes: make_sql_uow only wraps the commit, so
+    # errors raised inside the block skip its mapping to the service's NotFound.
+    with pytest.raises(repository.NotFound):
+        services.create_token(UOW, token, ["bad_scope"])
 
 
 def test_subtoken_valid_for_parent_lifetime(UOW, make_token, make_scope, make_user):
@@ -380,7 +382,7 @@ def test_delete_subtoken_leaves_parent_intact(
         uow.user_repo.add(user)
         uow.scope_repo.add(scope)
 
-    token_id, token_value = plain_token.split(".")
+    _, token_value = plain_token.split(".")
     token = make_token(value=token_value)
     subtoken = make_token(id="2", name="bar", value=token_value, parent_id=token.id)
 

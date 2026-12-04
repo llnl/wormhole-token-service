@@ -1,10 +1,18 @@
-from .models import Token, User, Group, Scope, AdminToken
+from .models import AdminToken, Group, Scope, Token, User
+from .pydantic_models import (
+    AdminToken as PydanticAdminToken,
+)
+from .pydantic_models import (
+    Group as PydanticGroup,
+)
+from .pydantic_models import (
+    Scope as PydanticScope,
+)
 from .pydantic_models import (
     Token as PydanticToken,
+)
+from .pydantic_models import (
     User as PydanticUser,
-    Group as PydanticGroup,
-    Scope as PydanticScope,
-    AdminToken as PydanticAdminToken,
 )
 
 

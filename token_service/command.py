@@ -1,19 +1,20 @@
 """Commands for Token Service."""
 
 import argparse
+import base64
+import hashlib
+import logging
 import os
 import sys
-import tomli_w
-import logging
 from pathlib import Path
-from cryptography.hazmat.primitives.asymmetric import rsa
+
+import tomli_w
 from cryptography.hazmat.primitives import serialization
-import hashlib
-import base64
+from cryptography.hazmat.primitives.asymmetric import rsa
 
 from token_service import models
-from token_service.server import make_server, generate_openapi_spec
 from token_service.config import settings
+from token_service.server import generate_openapi_spec, make_server
 from token_service.service.uow import make_sql_uow
 from token_service.services import (
     AlreadyExists,
@@ -24,6 +25,8 @@ from token_service.services import (
 )
 from token_service.store.orm import make_engine
 from token_service.utils import local_username
+
+logger = logging.getLogger(__name__)
 
 
 def generate_openapi(args):
@@ -64,28 +67,27 @@ def seed_dev_user(args):
 
     try:
         create_user(UOW, models.User(uid=uid, duid=uid, is_admin=is_admin))
-        logging.info(f"Seeded dev user {uid!r} (is_admin={is_admin})")
+        logger.info(f"Seeded dev user {uid!r} (is_admin={is_admin})")
         return
     except AlreadyExists:
         pass
 
     existing = get_user(UOW, uid)
     if existing.is_admin == is_admin:
-        logging.debug(f"Dev user {uid!r} already seeded (is_admin={is_admin})")
+        logger.debug(f"Dev user {uid!r} already seeded (is_admin={is_admin})")
         return
 
     if is_admin:
         add_admin(UOW, uid)
     else:
         remove_admin(UOW, uid)
-    logging.debug(f"Dev user {uid!r} updated (is_admin={is_admin})")
+    logger.debug(f"Dev user {uid!r} updated (is_admin={is_admin})")
 
 
 def generate_jwks(args):
-    if not args.overwrite:
-        if os.path.isdir("jwks"):
-            print("jwks/ directory already exists! Set --overwrite to overwrite")
-            sys.exit(1)
+    if not args.overwrite and os.path.isdir("jwks"):
+        print("jwks/ directory already exists! Set --overwrite to overwrite")
+        sys.exit(1)
 
     # For local development, modify settings.local.toml file to reference these files
     private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
