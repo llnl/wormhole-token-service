@@ -1,10 +1,11 @@
-import pytest
-
-import pendulum
-import bcrypt
 import uuid
+
+import bcrypt
+import pendulum
+import pytest
 from joserfc import jwt
-from token_service import services, models
+
+from token_service import models, services
 
 
 @pytest.fixture

@@ -1,11 +1,12 @@
 """Unit of Work for Token Service."""
 
-from attrs import define, field
+from collections.abc import Callable
 from contextlib import contextmanager
+
+from attrs import define, field
 from sqlalchemy.engine import Engine
-from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
-from typing import Callable
+from sqlalchemy.orm import Session
 
 from ..store import repository
 from ..store.orm import make_session_factory
@@ -22,14 +23,12 @@ class UOWException(Exception):
 class AlreadyExists(UOWException):
     """Already Exists Error."""
 
-    pass
 
 
 @define
 class NotFound(UOWException):
     """Already Exists Error."""
 
-    pass
 
 
 @define

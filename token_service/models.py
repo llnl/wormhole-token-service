@@ -1,10 +1,11 @@
-from typing import List
+import uuid
+from enum import StrEnum
+
+import pendulum
 from attrs import define, field
 from joserfc import jwk
-import pendulum
+
 from token_service.utils import make_token
-from enum import StrEnum
-import uuid
 
 
 @define(slots=False)
@@ -35,8 +36,8 @@ class Token:
     exp: pendulum.DateTime = field(
         factory=lambda: pendulum.now().add(days=30), converter=to_pendulum_dt
     )
-    scopes: List[str] = field(factory=list)
-    paths: List[str] = field(default=None)
+    scopes: list[str] = field(factory=list)
+    paths: list[str] = field(default=None)
     valid: bool = field(default=True)
     session: bool = field(default=False)
     last_used: pendulum.DateTime = field(default=None)

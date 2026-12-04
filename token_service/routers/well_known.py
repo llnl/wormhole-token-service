@@ -1,7 +1,7 @@
 from fastapi import APIRouter, status
 
-from ..pydantic_models import JWKSet
 from ..models import JWKS
+from ..pydantic_models import JWKSet
 
 
 def make_router(jwks: JWKS):

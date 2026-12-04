@@ -1,11 +1,10 @@
 import sys
 import types
 from contextlib import contextmanager
+from typing import Annotated, Any
 from unittest import mock
 
 from attrs import define
-from typing import Any, Annotated
-
 from fastapi import Header
 
 from token_service.models import User
@@ -70,7 +69,6 @@ class FakeJWTAuthenticator:
 
     def setup(self, app):
         """No-op setup to match UserJWTAuthenticator interface."""
-        pass
 
 
 @contextmanager

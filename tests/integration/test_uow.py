@@ -1,7 +1,7 @@
 import pytest
 
-from token_service.store.orm import make_engine, reset_db
 from token_service.service.uow import make_sql_uow
+from token_service.store.orm import make_engine, reset_db
 
 
 @pytest.fixture(scope="module")
@@ -38,19 +38,15 @@ def test_unique_keys_are_unique(UOW, make_token, make_scope, make_user, make_gro
         uow.group_repo.add(group1)
 
     # Verify
-    with pytest.raises(Exception):
-        with UOW() as uow:
-            uow.token_repo.add(token2)
-    with pytest.raises(Exception):
-        with UOW() as uow:
-            uow.scope_repo.add(scope2)
-    with pytest.raises(Exception):
-        with UOW() as uow:
-            user2.tokens.append(token2)
-            uow.user_repo.add(user2)
-    with pytest.raises(Exception):
-        with UOW() as uow:
-            uow.group_repo.add(group2)
+    with pytest.raises(Exception), UOW() as uow:
+        uow.token_repo.add(token2)
+    with pytest.raises(Exception), UOW() as uow:
+        uow.scope_repo.add(scope2)
+    with pytest.raises(Exception), UOW() as uow:
+        user2.tokens.append(token2)
+        uow.user_repo.add(user2)
+    with pytest.raises(Exception), UOW() as uow:
+        uow.group_repo.add(group2)
 
 
 def test_associations_exist(

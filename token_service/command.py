@@ -1,19 +1,20 @@
 """Commands for Token Service."""
 
 import argparse
+import base64
+import hashlib
+import logging
 import os
 import sys
-import tomli_w
-import logging
 from pathlib import Path
-from cryptography.hazmat.primitives.asymmetric import rsa
+
+import tomli_w
 from cryptography.hazmat.primitives import serialization
-import hashlib
-import base64
+from cryptography.hazmat.primitives.asymmetric import rsa
 
 from token_service import models
-from token_service.server import make_server, generate_openapi_spec
 from token_service.config import settings
+from token_service.server import generate_openapi_spec, make_server
 from token_service.service.uow import make_sql_uow
 from token_service.services import (
     AlreadyExists,

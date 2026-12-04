@@ -1,12 +1,13 @@
-import pendulum
-from fastapi import APIRouter, Depends, status
 from typing import Annotated
 
+import pendulum
+from fastapi import APIRouter, Depends, status
+
 from ..dependencies import BaseUserAuthDependency
-from ..models import User, Token, JWTConfig
+from ..models import JWTConfig, Token, User
 from ..pydantic_models import JWTResponse
 from ..service.uow import BaseUOW
-from ..services import update_session, create_jwt_from_user
+from ..services import create_jwt_from_user, update_session
 
 
 def make_router(

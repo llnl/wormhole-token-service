@@ -1,17 +1,19 @@
 import base64
-import pytest
+import inspect
 import json
 import time
-import inspect
-import requests
 from unittest import mock
+
+import pytest
+import requests
 from fastapi import HTTPException, Response, status
+
 from tests.helpers.fake_deps import fake_handshake
 from token_service.dependencies import (
     AuthenticatorFactory,
     LocalDevAuthenticator,
-    require_admin,
     UserJWTAuthenticator,
+    require_admin,
 )
 
 # Treat unawaited coroutine warnings as errors for this file
@@ -551,9 +553,8 @@ async def test_incomplete_context_returns_the_continuation_token(UOW):
     ctx.step.return_value = b"continue-me"
     ctx.complete = False
 
-    with fake_handshake(ctx):
-        with pytest.raises(HTTPException) as exc:
-            await auth(response, "Negotiate Z2FyYmFnZQ==")
+    with fake_handshake(ctx), pytest.raises(HTTPException) as exc:
+        await auth(response, "Negotiate Z2FyYmFnZQ==")
 
     assert exc.value.status_code == status.HTTP_401_UNAUTHORIZED
     expected = base64.b64encode(b"continue-me").decode()
@@ -590,9 +591,8 @@ async def test_unseeded_principal_is_401_not_auto_provisioned(UOW):
     ctx.complete = True
     ctx.initiator_name = "nobody-here@EXAMPLE.GOV"
 
-    with fake_handshake(ctx):
-        with pytest.raises(HTTPException) as exc:
-            await auth(response, "Negotiate Z2FyYmFnZQ==")
+    with fake_handshake(ctx), pytest.raises(HTTPException) as exc:
+        await auth(response, "Negotiate Z2FyYmFnZQ==")
 
     assert exc.value.status_code == status.HTTP_401_UNAUTHORIZED
 

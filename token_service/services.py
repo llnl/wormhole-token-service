@@ -1,18 +1,21 @@
 """Service Layer for Token Service."""
 
-from . import models
-from token_service.service.uow import BaseUOW
+
+import bcrypt
+import pendulum
+from attrs import define
+from joserfc import jwt
+
 from token_service.service.uow import (
     AlreadyExists as UOWAlreadyExists,
+)
+from token_service.service.uow import BaseUOW, UOWException
+from token_service.service.uow import (
     NotFound as UOWNotFound,
 )
-from token_service.service.uow import UOWException
+
+from . import models
 from .utils import make_token
-from attrs import define
-import pendulum
-from joserfc import jwt
-from typing import List, Optional, Tuple
-import bcrypt
 
 
 @define
@@ -26,21 +29,18 @@ class ServiceException(Exception):
 class NotFound(ServiceException):
     """Not found."""
 
-    pass
 
 
 @define
 class AlreadyExists(ServiceException):
     """Creation Error."""
 
-    pass
 
 
 @define
 class InvalidToken(ServiceException):
     """Invalid Token."""
 
-    pass
 
 
 def matches(token_val: str, token: models.Token) -> bool:
@@ -106,9 +106,9 @@ def make_composite_token(_id: str, value: str) -> str:
 def create_token(
     UOW: BaseUOW,
     token: models.Token,
-    scope_names: List[str],
-    parent_id: Optional[str] = None,
-    external_id: Optional[str] = None,
+    scope_names: list[str],
+    parent_id: str | None = None,
+    external_id: str | None = None,
 ) -> str:
     try:
         with UOW() as uow:
@@ -162,7 +162,7 @@ def update_session(
         raise ServiceException(e)
 
 
-def list_user_tokens(UOW: BaseUOW, user_uid: str) -> List[models.Token]:
+def list_user_tokens(UOW: BaseUOW, user_uid: str) -> list[models.Token]:
     with UOW() as uow:
         user = uow.user_repo.get(user_uid)
         if not user:
@@ -171,7 +171,7 @@ def list_user_tokens(UOW: BaseUOW, user_uid: str) -> List[models.Token]:
         return user.tokens
 
 
-def list_all_tokens(UOW: BaseUOW) -> List[models.Token]:
+def list_all_tokens(UOW: BaseUOW) -> list[models.Token]:
     with UOW() as uow:
         return uow.token_repo.list()
 
@@ -188,7 +188,7 @@ def get_token(UOW: BaseUOW, token_value: str) -> models.Token:
 
 def get_subtoken(
     UOW: BaseUOW, name: str, parent_id: str, external_id: str
-) -> Optional[models.Token]:
+) -> models.Token | None:
     with UOW() as uow:
         return uow.token_repo.get_subtoken(name, parent_id, external_id)
 
@@ -383,12 +383,12 @@ def remove_admin(UOW: BaseUOW, user_uid: str):
         user.is_admin = False
 
 
-def list_all_users(UOW: BaseUOW) -> List[models.User]:
+def list_all_users(UOW: BaseUOW) -> list[models.User]:
     with UOW() as uow:
         return uow.user_repo.list()
 
 
-def list_all_admins(UOW: BaseUOW) -> List[models.User]:
+def list_all_admins(UOW: BaseUOW) -> list[models.User]:
     with UOW() as uow:
         return [u for u in uow.user_repo.list() if u.is_admin]
 
@@ -420,7 +420,7 @@ def get_group(UOW: BaseUOW, group_name: str) -> models.Group:
             raise NotFound(f"Group {group_name} does not exist")
 
 
-def list_all_groups(UOW: BaseUOW) -> List[dict]:
+def list_all_groups(UOW: BaseUOW) -> list[dict]:
     with UOW() as uow:
         return uow.group_repo.list()
 
@@ -482,7 +482,7 @@ def get_scope(UOW: BaseUOW, scope_name: str) -> models.Scope:
             raise NotFound(f"Scope {scope_name} does not exist")
 
 
-def list_all_scope(UOW: BaseUOW) -> List[models.Scope]:
+def list_all_scope(UOW: BaseUOW) -> list[models.Scope]:
     with UOW() as uow:
         return uow.scope_repo.list()
 
@@ -537,7 +537,7 @@ def list_audits(
     order_by: str = None,
     page: int = 1,
     page_size: int = 20,
-) -> Tuple[List[models.AuditRecord], int]:
+) -> tuple[list[models.AuditRecord], int]:
     filters = []
     if event:
         filters.append(models.AuditRecord.event == event)
@@ -598,7 +598,7 @@ def authenticate_admin_token(
         return None
 
 
-def list_admin_tokens(UOW: BaseUOW) -> List[models.AdminToken]:
+def list_admin_tokens(UOW: BaseUOW) -> list[models.AdminToken]:
     with UOW() as uow:
         return uow.admin_token_repo.list()
 

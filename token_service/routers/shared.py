@@ -1,13 +1,13 @@
+import logging
+
 from fastapi import HTTPException
 from starlette import status
 
-import logging
 from .. import adapter
 from ..models import User
 from ..pydantic_models import Token as PydanticToken
 from ..service.uow import BaseUOW
-from ..services import create_token, AlreadyExists, NotFound, ServiceException
-
+from ..services import AlreadyExists, NotFound, ServiceException, create_token
 
 logger = logging.getLogger(__name__)
 

@@ -1,7 +1,9 @@
 import os
-import pytest
 from unittest import mock
 
+import pytest
+
+from tests.helpers.fake_deps import fake_gssapi, fake_handshake
 from token_service.auth.kerberos import (
     KerberosAcceptor,
     KerberosAuthError,
@@ -11,7 +13,6 @@ from token_service.auth.kerberos import (
     as_realm_tuple,
     gss_name,
 )
-from tests.helpers.fake_deps import fake_gssapi, fake_handshake
 from token_service.config import settings
 
 

@@ -1,14 +1,14 @@
 """Repositories for Token Service."""
 
+
 from attrs import define
-from sqlalchemy import select, and_, delete
-from sqlalchemy.orm import Session, selectinload
+from multimethod import multimethod
+from sqlalchemy import and_, delete, select
 from sqlalchemy.exc import NoResultFound
+from sqlalchemy.orm import Session, selectinload
 from sqlalchemy.sql.expression import (
     BinaryExpression,
 )
-from typing import Optional, List
-from multimethod import multimethod
 
 from .. import models
 
@@ -37,7 +37,7 @@ class SqlAlchemyRepo(BaseRepo):
 
 @define
 class SqlTokenRepo(SqlAlchemyRepo):
-    def get(self, token_id: Optional[str]) -> Optional[models.Token]:
+    def get(self, token_id: str | None) -> models.Token | None:
         return (
             self.session.execute(
                 select(models.Token).where(models.Token.id == token_id)
@@ -48,7 +48,7 @@ class SqlTokenRepo(SqlAlchemyRepo):
 
     def get_subtoken(
         self, name: str, parent_id: str, external_id: str
-    ) -> Optional[models.Token]:
+    ) -> models.Token | None:
         return (
             self.session.execute(
                 select(models.Token).where(
@@ -63,7 +63,7 @@ class SqlTokenRepo(SqlAlchemyRepo):
             .scalar_one_or_none()
         )
 
-    def get_session_token(self, user_uid: str, name: str) -> Optional[models.Token]:
+    def get_session_token(self, user_uid: str, name: str) -> models.Token | None:
         return (
             self.session.execute(
                 select(models.Token).where(
@@ -90,16 +90,16 @@ class SqlTokenRepo(SqlAlchemyRepo):
         self.session.add(token)
 
     @add.register
-    def _(self, tokens: List[models.Token]):
+    def _(self, tokens: list[models.Token]):
         self.session.add_all(tokens)
 
-    def list(self) -> List[models.Token]:
+    def list(self) -> list[models.Token]:
         return self.session.execute(select(models.Token)).unique().scalars().all()
 
 
 @define
 class SqlScopeRepo(SqlAlchemyRepo):
-    def get(self, scope_name: str) -> Optional[models.Scope]:
+    def get(self, scope_name: str) -> models.Scope | None:
         try:
             scope = self.session.execute(
                 select(models.Scope).where(models.Scope.name == scope_name)
@@ -119,16 +119,16 @@ class SqlScopeRepo(SqlAlchemyRepo):
         self.session.add(scope)
 
     @add.register
-    def _(self, scopes: List[models.Scope]):
+    def _(self, scopes: list[models.Scope]):
         self.session.add_all(scopes)
 
-    def list(self) -> List[models.Scope]:
+    def list(self) -> list[models.Scope]:
         return self.session.execute(select(models.Scope)).scalars().all()
 
 
 @define
 class SqlUserRepo(SqlAlchemyRepo):
-    def get(self, user_uid: str) -> Optional[models.User]:
+    def get(self, user_uid: str) -> models.User | None:
         return self.session.execute(
             select(models.User).where(models.User.uid == user_uid)
         ).scalar_one_or_none()
@@ -144,16 +144,16 @@ class SqlUserRepo(SqlAlchemyRepo):
         self.session.add(user)
 
     @add.register
-    def _(self, users: List[models.User]):
+    def _(self, users: list[models.User]):
         self.session.add_all(users)
 
-    def list(self) -> List[models.User]:
+    def list(self) -> list[models.User]:
         return self.session.execute(select(models.User)).scalars().all()
 
 
 @define
 class SqlGroupRepo(SqlAlchemyRepo):
-    def get(self, group_name: str) -> Optional[models.Group]:
+    def get(self, group_name: str) -> models.Group | None:
         return self.session.execute(
             select(models.Group).where(models.Group.name == group_name)
         ).scalar_one_or_none()
@@ -169,10 +169,10 @@ class SqlGroupRepo(SqlAlchemyRepo):
         self.session.add(group)
 
     @add.register
-    def _(self, groups: List[models.Group]):
+    def _(self, groups: list[models.Group]):
         self.session.add_all(groups)
 
-    def list(self) -> List[models.Group]:
+    def list(self) -> list[models.Group]:
         query = select(models.Group).options(selectinload(models.Group.users))
 
         return self.session.execute(query).scalars().all()
@@ -180,7 +180,7 @@ class SqlGroupRepo(SqlAlchemyRepo):
 
 @define
 class SqlAuditRepo(SqlAlchemyRepo):
-    def get(self, audit_id: int) -> Optional[models.AuditRecord]:
+    def get(self, audit_id: int) -> models.AuditRecord | None:
         return self.session.execute(
             select(models.AuditRecord).where(models.AuditRecord.id == audit_id)
         ).scalar_one_or_none()
@@ -194,16 +194,16 @@ class SqlAuditRepo(SqlAlchemyRepo):
         self.session.add(audit)
 
     @add.register
-    def _(self, audits: List[models.AuditRecord]):
+    def _(self, audits: list[models.AuditRecord]):
         self.session.add_all(audits)
 
     def list(
         self,
         order_by: str = None,
-        filters: List = None,
+        filters: list = None,
         offset: int = None,
         limit: int = None,
-    ) -> Optional[List[models.AuditRecord]]:
+    ) -> list[models.AuditRecord] | None:
         query = select(models.AuditRecord)
         if filters:
             query = query.where(and_(*filters))
@@ -225,7 +225,7 @@ class SqlAuditRepo(SqlAlchemyRepo):
 
 @define
 class SqlAdminTokenRepo(SqlAlchemyRepo):
-    def get(self, admin_token_id: str) -> Optional[models.AdminToken]:
+    def get(self, admin_token_id: str) -> models.AdminToken | None:
         return self.session.execute(
             select(models.AdminToken).where(models.AdminToken.id == admin_token_id)
         ).scalar_one_or_none()
@@ -241,8 +241,8 @@ class SqlAdminTokenRepo(SqlAlchemyRepo):
         self.session.add(admin_token)
 
     @add.register
-    def _(self, admin_tokens: List[models.AdminToken]):
+    def _(self, admin_tokens: list[models.AdminToken]):
         self.session.add_all(admin_tokens)
 
-    def list(self) -> List[models.AdminToken]:
+    def list(self) -> list[models.AdminToken]:
         return self.session.execute(select(models.AdminToken)).scalars().all()
