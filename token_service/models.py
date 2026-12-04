@@ -20,7 +20,9 @@ def to_pendulum_dt(val) -> pendulum.DateTime:
     elif isinstance(val, pendulum.DateTime):
         return val
     else:
-        raise ValueError(f"Unable to convert {val} to a pendulum.DateTime")
+        raise ValueError(  # noqa: TRY004
+            f"Unable to convert {val} to a pendulum.DateTime"
+        )
 
 
 @define(slots=False)
@@ -97,7 +99,6 @@ class JWK:
     kid: str
     config: dict
     key_type: str = field()
-    kid: str = field()
     public_key: jwk.Key = field()
     private_key: jwk.Key = field()
 

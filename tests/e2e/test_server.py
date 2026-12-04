@@ -548,7 +548,7 @@ def test_create_admin_token(server_api, mock_oidc_admin, UOW):
     resp.raise_for_status()
     assert resp.status_code == 201
     plain_admin_token = resp.json()
-    admin_id, admin_plain = plain_admin_token.split(".")
+    admin_id, _ = plain_admin_token.split(".")
     with UOW() as uow:
         stored = uow.admin_token_repo.get(admin_id)
     assert stored and stored.name == admin_token_data["name"]

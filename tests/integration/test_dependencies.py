@@ -1,7 +1,7 @@
+import asyncio
 import base64
 import inspect
 import json
-import time
 from unittest import mock
 
 import pytest
@@ -57,7 +57,7 @@ async def test_require_admin_fails_when_not_admin(a_persisted_user):
     wrapped = require_admin(stub_user_auth)
 
     # Execute and Verify
-    with pytest.raises(Exception):
+    with pytest.raises(HTTPException):
         await wrapped()
     assert stub_user_auth.await_count == 1
     assert inspect.iscoroutinefunction(wrapped)
@@ -93,7 +93,7 @@ async def test_local_dev_authenticator_401s_when_user_not_seeded(UOW):
     auth = LocalDevAuthenticator(UOW, {"uid": "never_seeded"})
 
     # Execute and Verify
-    with pytest.raises(Exception) as excinfo:
+    with pytest.raises(HTTPException) as excinfo:
         await auth()
     assert "seed-dev-user" in str(excinfo.value.detail)
 
@@ -179,7 +179,7 @@ async def test_user_jwt_authenticator_jwks_cache_expires_after_duration(
         await jwt_auth(a_jwt)
         assert mock_requests.get.call_count == 1
 
-        time.sleep(ttl)
+        await asyncio.sleep(ttl)
         await jwt_auth(a_jwt)
         assert mock_requests.get.call_count == 2
 

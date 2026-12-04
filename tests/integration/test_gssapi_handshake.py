@@ -22,7 +22,8 @@ def test_client_credential_is_usable(krb5_env):
 
     assert krb5_env.realm
     assert krb5_env.user_princ.endswith(f"@{krb5_env.realm}")
-    klist = subprocess.run(["klist"], capture_output=True, text=True)
+    klist = subprocess.run(["klist"], capture_output=True, text=True, check=False)
+    assert klist.returncode == 0, klist.stderr
     assert krb5_env.realm in klist.stdout
 
 

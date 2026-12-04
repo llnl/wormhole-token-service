@@ -118,6 +118,8 @@ def fake_handshake(ctx):
 
     from token_service.auth.kerberos import KerberosAcceptor
 
-    with mock.patch.object(KerberosAcceptor, "creds", new_callable=mock.PropertyMock):
-        with fake_gssapi(ctx) as module:
-            yield module
+    with (
+        mock.patch.object(KerberosAcceptor, "creds", new_callable=mock.PropertyMock),
+        fake_gssapi(ctx) as module,
+    ):
+        yield module

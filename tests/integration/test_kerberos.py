@@ -127,7 +127,7 @@ def test_completed_handshake_returns_a_mutual_auth_token(
     """The reply carries WWW-Authenticate so the client can verify the server."""
 
     version = config["API_VERSION"]
-    client_ctx, client_token = initiate(service_name)
+    _, client_token = initiate(service_name)
     response = krb_client.post(
         f"/api/{version}/krb/token",
         headers={"Authorization": negotiate_header(client_token)},

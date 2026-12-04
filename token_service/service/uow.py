@@ -93,8 +93,8 @@ def make_sql_uow(engine: Engine) -> Callable[[], SqlUOW]:
             except repository.NotFound as e:
                 session.rollback()
                 raise NotFound(e.msg)
-            except (repository.RepoException, Exception) as e:
+            except Exception as e:
                 session.rollback()
-                raise UOWException(e)
+                raise UOWException(e) from e
 
     return _fn

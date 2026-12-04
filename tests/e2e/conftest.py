@@ -50,7 +50,7 @@ async def server(config):
         @retry(wait=wait_fixed(3))
         def wait_up():
             if not server.started:
-                raise
+                raise RuntimeError("Server not started")
 
         wait_up()
         yield f"http://{server.config.host}:{server.config.port}"

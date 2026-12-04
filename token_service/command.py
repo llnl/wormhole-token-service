@@ -26,6 +26,8 @@ from token_service.services import (
 from token_service.store.orm import make_engine
 from token_service.utils import local_username
 
+logger = logging.getLogger(__name__)
+
 
 def generate_openapi(args):
     generate_openapi_spec(settings.to_dict())
@@ -65,21 +67,21 @@ def seed_dev_user(args):
 
     try:
         create_user(UOW, models.User(uid=uid, duid=uid, is_admin=is_admin))
-        logging.info(f"Seeded dev user {uid!r} (is_admin={is_admin})")
+        logger.info(f"Seeded dev user {uid!r} (is_admin={is_admin})")
         return
     except AlreadyExists:
         pass
 
     existing = get_user(UOW, uid)
     if existing.is_admin == is_admin:
-        logging.debug(f"Dev user {uid!r} already seeded (is_admin={is_admin})")
+        logger.debug(f"Dev user {uid!r} already seeded (is_admin={is_admin})")
         return
 
     if is_admin:
         add_admin(UOW, uid)
     else:
         remove_admin(UOW, uid)
-    logging.debug(f"Dev user {uid!r} updated (is_admin={is_admin})")
+    logger.debug(f"Dev user {uid!r} updated (is_admin={is_admin})")
 
 
 def generate_jwks(args):

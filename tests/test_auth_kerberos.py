@@ -161,7 +161,7 @@ def test_a_real_unusable_keytab_is_unavailable(monkeypatch, tmp_path, content):
     monkeypatch.setenv("KRB5_KTNAME", f"FILE:{keytab}")
 
     with pytest.raises(KerberosUnavailableError):
-        make_acceptor().creds
+        _ = make_acceptor().creds
 
 
 def test_an_incomplete_context_is_a_result_not_an_error():
@@ -259,7 +259,7 @@ def test_service_name_reaches_the_acceptor_credential():
     acceptor = make_acceptor(service_name="HTTP/tokens.example.gov@EXAMPLE.GOV")
 
     with fake_gssapi() as gssapi:
-        acceptor.creds
+        _ = acceptor.creds
 
     gssapi.Name.assert_called_once_with(
         "HTTP/tokens.example.gov@EXAMPLE.GOV", gssapi.raw.NameType.kerberos_principal
@@ -275,7 +275,7 @@ def test_empty_service_name_accepts_any_spn_in_the_keytab():
     acceptor = make_acceptor(service_name="")
 
     with fake_gssapi() as gssapi:
-        acceptor.creds
+        _ = acceptor.creds
 
     gssapi.Name.assert_not_called()
     gssapi.Credentials.assert_called_once_with(usage="accept", name=None)
