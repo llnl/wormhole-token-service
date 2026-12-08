@@ -58,7 +58,7 @@ def make_router(
         user: Annotated[User, Depends(auth)],
         token_data: Annotated[PydanticToken, Form()],
     ) -> str:
-        return await create_token_for_user(UOW, user, token_data)
+        return await create_token_for_user(UOW, user, token_data, max_lifetime_days)
 
     @router.put("/rotate", status_code=status.HTTP_200_OK)
     async def rotate(

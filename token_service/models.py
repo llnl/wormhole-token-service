@@ -35,9 +35,7 @@ class Token:
     value: str = field(factory=make_token)
     iat: pendulum.DateTime = field(factory=pendulum.now, converter=to_pendulum_dt)
     nbf: pendulum.DateTime = field(factory=pendulum.now, converter=to_pendulum_dt)
-    exp: pendulum.DateTime = field(
-        factory=lambda: pendulum.now().add(days=30), converter=to_pendulum_dt
-    )
+    exp: pendulum.DateTime = field(converter=to_pendulum_dt, kw_only=True)
     scopes: list[str] = field(factory=list)
     paths: list[str] = field(default=None)
     valid: bool = field(default=True)

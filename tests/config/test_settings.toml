@@ -6,6 +6,10 @@ log_level = "DEBUG"
 [testing.SERVER]
 loop = "asyncio"
 
+[testing.TOKEN]
+# Differs from the shipped default (30) so a hardcoded lifetime can't pass as the configured one
+max_lifetime_days = 45
+
 [testing.TEST.KERBEROS]
 # "k5test": an ephemeral realm per test session; the values below are ignored.
 # "live": the realm below, which is the local Docker KDC (docker-compose.krb5.yml).

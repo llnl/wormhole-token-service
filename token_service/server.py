@@ -100,7 +100,9 @@ def make_app(config: dict) -> FastAPIOffline:
         ),
         Endpoint(api_version, make_admin_group_router(UOW, admin_token_auth), False),
         Endpoint(
-            api_version, make_admin_token_router(UOW, auth, admin_token_auth), False
+            api_version,
+            make_admin_token_router(UOW, auth, admin_token_auth, token_config),
+            False,
         ),
         Endpoint(api_version, make_token_router(UOW, auth, token_auth, token_config)),
         Endpoint(
@@ -121,7 +123,9 @@ def make_app(config: dict) -> FastAPIOffline:
         endpoints.append(
             Endpoint(
                 api_version,
-                make_krb_router(UOW, KerberosAuthenticator(UOW, krb_config)),
+                make_krb_router(
+                    UOW, KerberosAuthenticator(UOW, krb_config), token_config
+                ),
             )
         )
 

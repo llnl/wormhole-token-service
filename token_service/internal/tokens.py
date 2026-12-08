@@ -37,11 +37,13 @@ def make_router(
     UOW: BaseUOW,
     user_auth: BaseUserAuthDependency,
     admin_token_auth: AdminTokenAuthenticator,
+    token_config: dict,
 ):
     router = APIRouter(
         prefix="/admin/token",
         tags=["admin-token"],
     )
+    max_lifetime_days = token_config["max_lifetime_days"]
 
     @router.post("", status_code=status.HTTP_201_CREATED, response_model=str)
     async def create(
@@ -66,7 +68,7 @@ def make_router(
         user_uid: str,
         request_data: CreateTokenRequest,
     ) -> CreateTokenResponse:
-        token = adapter.to_token(request_data.token)
+        token = adapter.to_token(request_data.token, max_lifetime_days)
         token.user_uid = user_uid
         scopes = [_ for _ in request_data.token.scopes or [] if _]
         try:
