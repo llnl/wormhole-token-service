@@ -1,5 +1,5 @@
 from typing import List
-from attrs import define, field
+from attrs import converters, define, field
 from joserfc import jwk
 import pendulum
 from token_service.utils import make_token
@@ -50,8 +50,12 @@ class TokenAttestation:
     attested_by: str
     id: str = field(factory=uuid.uuid4, converter=str)
     token_id: str = field(default=None)
-    attested_at: pendulum.DateTime = field(factory=pendulum.now)
-    rotated_at: pendulum.DateTime = field(default=None)
+    attested_at: pendulum.DateTime = field(
+        factory=pendulum.now, converter=to_pendulum_dt
+    )
+    rotated_at: pendulum.DateTime = field(
+        default=None, converter=converters.optional(to_pendulum_dt)
+    )
 
 
 @define(slots=False)

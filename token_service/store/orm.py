@@ -96,11 +96,11 @@ token_attestation_table = Table(
         String(36),
         ForeignKey("token.id", ondelete="CASCADE"),
         nullable=False,
-        index=True,
     ),
     Column("attested_by", String(32), nullable=False),
     Column("attested_at", PendulumDateTime(), nullable=False),
     Column("rotated_at", PendulumDateTime()),
+    UniqueConstraint("token_id", name="uq_token_attestation_token_id"),
 )
 
 audit_table = Table(
@@ -180,10 +180,11 @@ mapper_registry.map_imperatively(
             back_populates="tokens",
             lazy="joined",
         ),
-        "attestations": relationship(
+        "attestation": relationship(
             models.TokenAttestation,
+            uselist=False,
             cascade="all, delete-orphan",
-            order_by=token_attestation_table.c.attested_at,
+            passive_deletes=True,
         ),
     },
 )

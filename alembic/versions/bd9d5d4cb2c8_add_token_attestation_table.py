@@ -31,13 +31,10 @@ def upgrade() -> None:
         sa.Column('rotated_at', PendulumDateTime(), nullable=True),
         sa.ForeignKeyConstraint(['token_id'], ['token.id'], ondelete='CASCADE'),
         sa.PrimaryKeyConstraint('id'),
-    )
-    op.create_index(
-        op.f('ix_token_attestation_token_id'), 'token_attestation', ['token_id']
+        sa.UniqueConstraint('token_id', name='uq_token_attestation_token_id'),
     )
 
 
 def downgrade() -> None:
     """Downgrade schema."""
-    op.drop_index(op.f('ix_token_attestation_token_id'), table_name='token_attestation')
     op.drop_table('token_attestation')
