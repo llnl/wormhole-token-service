@@ -275,10 +275,6 @@ Run only the non-integration tests:
 uv run pytest -m "not integration"
 ```
 
-Tox also runs Ruff (`uvx tox -e lint`) and the non-integration tests
-(`uvx tox -e py311`), but resolves its own dependencies instead of using
-`uv.lock`.
-
 ## Developer Notes
 
 - `token_service/server.py` mounts versioned aliases under `/api/v1`,
