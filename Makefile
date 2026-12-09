@@ -1,4 +1,4 @@
-.PHONY: sync-dev sync-prod lock lock-check build refresh test test-all run-dev \
+.PHONY: sync-dev sync-prod lock lock-check build refresh lint test test-all run-dev \
         run-prod pre-commit jwks migrate openapi seed run-local-docker-krb test-live-krb
 
 .NOTPARALLEL:
@@ -25,10 +25,13 @@ build:
 
 refresh: lock lock-check build
 
-test: sync-dev
-	uvx tox -e py311
+lint:
+	uv run ruff check token_service tests
+	uv run ruff format --check token_service tests
 
-# TODO: use tox in the future. Its env lacks gssapi/k5test for the integration tests.
+test: sync-dev
+	uv run pytest -m "not integration"
+
 test-all: sync-dev
 	uv run pytest tests
 
