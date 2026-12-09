@@ -40,4 +40,7 @@ RUN --mount=from=ghcr.io/astral-sh/uv:0.12.23,source=/uv,target=/bin/uv \
     && pip check \
     && rm /tmp/requirements.txt
 
+# The platform assigns the UID (hence the group-0 permissions above); a USER
+# instruction is a follow-up
+# nosemgrep: dockerfile.security.missing-user-entrypoint.missing-user-entrypoint
 ENTRYPOINT ["opentelemetry-instrument", "wormhole_token_service", "run"]

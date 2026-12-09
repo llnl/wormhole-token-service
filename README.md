@@ -248,7 +248,7 @@ Token Service database.
 
 ## Testing
 
-CI runs the lint checks and the full test suite on pull requests and on pushes
+CI runs the lint checks, the Semgrep scan and the full test suite on pull requests and on pushes
 to `main`, with the dependencies pinned in `uv.lock`.
 
 Run lint checks:
@@ -256,6 +256,12 @@ Run lint checks:
 ```shell
 uv run ruff check token_service tests
 uv run ruff format --check token_service tests
+```
+
+Run the Semgrep scan CI runs (needs Docker and access to semgrep.dev):
+
+```shell
+make semgrep
 ```
 
 Run the full test suite, as CI does:

@@ -10,4 +10,6 @@ COPY --chmod=755 provision.sh /usr/local/bin/provision.sh
 
 EXPOSE 88/tcp 88/udp
 
+# Local test KDC; runs as root on purpose
+# nosemgrep: dockerfile.security.missing-user-entrypoint.missing-user-entrypoint
 ENTRYPOINT ["/usr/local/bin/provision.sh"]

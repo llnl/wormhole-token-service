@@ -1,4 +1,4 @@
-.PHONY: sync-dev sync-prod lock lock-check build refresh test test-all run-dev \
+.PHONY: sync-dev sync-prod lock lock-check build refresh test test-all semgrep run-dev \
         run-prod pre-commit jwks migrate openapi seed run-local-docker-krb test-live-krb
 
 .NOTPARALLEL:
@@ -31,6 +31,10 @@ test: sync-dev
 # TODO: use tox in the future. Its env lacks gssapi/k5test for the integration tests.
 test-all: sync-dev
 	uv run pytest tests
+
+semgrep:
+	docker build --quiet --tag semgrep .github/semgrep
+	docker run --rm --volume "$$PWD:/src" --workdir /src semgrep semgrep scan --config p/default --metrics=off --disable-version-check --error --exclude alembic/versions
 
 run-dev: sync-dev seed
 	uv run wormhole_token_service run --host $(HOST) --port $(PORT)

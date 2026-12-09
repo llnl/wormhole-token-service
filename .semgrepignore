@@ -1,0 +1,1 @@
+# Empty on purpose: it replaces semgrep's built-in ignore list, which skips tests/
