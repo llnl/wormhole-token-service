@@ -5,6 +5,8 @@ on:
     branches:
       - main
   pull_request:
+    # ready_for_review, so a draft gets its run once it stops being one
+    types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:
   contents: read
@@ -12,6 +14,7 @@ permissions:
 jobs:
   lint:
     name: Lint
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -43,6 +46,7 @@ jobs:
 
   test:
     name: Test
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
