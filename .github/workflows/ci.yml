@@ -77,4 +77,4 @@ jobs:
 
       # -rs lists skip reasons, so a missing KDC shows up in the log
       - name: Run tests
-        run: uv run pytest -rs
+        run: uv run pytest -rs --cov --cov-report=term-missing
