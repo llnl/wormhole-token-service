@@ -86,7 +86,7 @@ Important configuration groups include:
 | `AUTH.authlib_oidc` | OIDC provider, session cookie, redirect, and discovery settings. |
 | `AUTH.jwt` | JWT algorithm, signing keys, and key ID. |
 | `AUTH.admin` | Admin API secret material. |
-| `TOKEN` | Session name, session lifetime, and maximum token lifetime. |
+| `TOKEN` | Session name, session lifetime, and the maximum token lifetime, which is also the default. |
 
 Generate JWKS material per environment:
 

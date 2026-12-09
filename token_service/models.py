@@ -28,6 +28,7 @@ def to_pendulum_dt(val) -> pendulum.DateTime:
 @define(slots=False)
 class Token:
     name: str
+    exp: pendulum.DateTime = field(converter=to_pendulum_dt)
     id: str = field(factory=uuid.uuid4, converter=str)
     user_uid: str = field(default=None)
     parent_id: str = field(default=None)
@@ -35,7 +36,6 @@ class Token:
     value: str = field(factory=make_token)
     iat: pendulum.DateTime = field(factory=pendulum.now, converter=to_pendulum_dt)
     nbf: pendulum.DateTime = field(factory=pendulum.now, converter=to_pendulum_dt)
-    exp: pendulum.DateTime = field(converter=to_pendulum_dt, kw_only=True)
     scopes: list[str] = field(factory=list)
     paths: list[str] = field(default=None)
     valid: bool = field(default=True)
