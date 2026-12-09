@@ -1,10 +1,11 @@
+import bcrypt
+import pendulum
 import pytest
+from cryptography.hazmat.primitives.asymmetric import rsa
+from joserfc import jwk
+
 from token_service import models
 from token_service.config import settings
-import pendulum
-import bcrypt
-from joserfc import jwk
-from cryptography.hazmat.primitives.asymmetric import rsa
 
 
 @pytest.fixture
@@ -68,9 +69,7 @@ def make_token(a_user_uid):
             "id": "1",
             "name": "foo",
             "user_uid": a_user_uid,
-            "value": bcrypt.hashpw("token".encode(), bcrypt.gensalt(12)).decode(
-                "utf-8"
-            ),
+            "value": bcrypt.hashpw(b"token", bcrypt.gensalt(12)).decode("utf-8"),
             "iat": pendulum.now(),
             "nbf": pendulum.now(),
             "exp": pendulum.now().add(days=30),

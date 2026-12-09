@@ -1,16 +1,17 @@
-import bcrypt
-import pytest
-import pendulum
-import requests
 import uuid
 from unittest import mock
+
+import bcrypt
+import pendulum
+import pytest
+import requests
 from fastapi import HTTPException
-from requests import HTTPError
 from joserfc import jwt
 from joserfc.jwk import KeySet
+from requests import HTTPError
 
-from token_service.services import authenticated
 from token_service.models import AdminRole
+from token_service.services import authenticated
 
 # Treat unawaited coroutine warnings as errors for this file
 pytestmark = pytest.mark.filterwarnings(
@@ -238,7 +239,7 @@ def test_list_tokens_fails_with_invalid_user(
 def test_delete_token_by_value(server_api, a_persisted_token, mock_oidc_call, UOW):
     # Setup
     token_name = "foo_token"
-    token_data = {"name": token_name, "iat": float(), "nbf": float(), "exp": float()}
+    token_data = {"name": token_name, "iat": 0.0, "nbf": 0.0, "exp": 0.0}
     plain_token = requests.post(f"{server_api}/latest/token/", data=token_data).json()
 
     # Execute
@@ -252,7 +253,7 @@ def test_delete_token_by_value(server_api, a_persisted_token, mock_oidc_call, UO
 def test_delete_token_by_name(server_api, a_persisted_token, mock_oidc_call, UOW):
     # Setup
     token_name = "foo_token"
-    token_data = {"name": token_name, "iat": float(), "nbf": float(), "exp": float()}
+    token_data = {"name": token_name, "iat": 0.0, "nbf": 0.0, "exp": 0.0}
     plain_token = requests.post(f"{server_api}/latest/token/", data=token_data).json()
 
     # Execute
@@ -268,7 +269,7 @@ def test_delete_token_fail_with_name_DNE(
 ):
     # Setup and Execute
     token_name = "foo_token"
-    token_data = {"name": token_name, "iat": float(), "nbf": float(), "exp": float()}
+    token_data = {"name": token_name, "iat": 0.0, "nbf": 0.0, "exp": 0.0}
     _ = requests.post(f"{server_api}/latest/token/", data=token_data).json()
     resp = requests.delete(f"{server_api}/latest/token?name=bar_token")
 
@@ -547,7 +548,7 @@ def test_create_admin_token(server_api, mock_oidc_admin, UOW):
     resp.raise_for_status()
     assert resp.status_code == 201
     plain_admin_token = resp.json()
-    admin_id, admin_plain = plain_admin_token.split(".")
+    admin_id, _ = plain_admin_token.split(".")
     with UOW() as uow:
         stored = uow.admin_token_repo.get(admin_id)
     assert stored and stored.name == admin_token_data["name"]

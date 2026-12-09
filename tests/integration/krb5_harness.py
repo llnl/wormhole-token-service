@@ -73,7 +73,7 @@ def mit_krb5_bin_dirs() -> list[str] | None:
             continue
         # Heimdal ships a krb5-config too, so check the vendor before trusting it.
         version = subprocess.run(
-            [krb5_config, "--version"], capture_output=True, text=True
+            [krb5_config, "--version"], capture_output=True, text=True, check=False
         ).stdout
         if "Kerberos 5" in version:
             return [bin_dir, sbin_dir]
@@ -184,6 +184,7 @@ def live_env(cfg: Krb5TestConfig, tmp_path_factory):
                 capture_output=True,
                 text=True,
                 env=os.environ,
+                check=False,
             )
             if result.returncode != 0:
                 pytest.skip(

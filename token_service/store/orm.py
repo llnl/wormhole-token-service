@@ -1,28 +1,28 @@
-from .. import models
+from sqlite3 import Connection as SQLite3Connection
+from urllib.parse import urlparse
+
+import pendulum
 from sqlalchemy import (
-    create_engine,
-    event,
-    Enum,
-    Table,
+    JSON,
+    URL,
+    Boolean,
     Column,
-    Integer,
-    String,
+    DateTime,
+    Enum,
     ForeignKey,
     Identity,
-    JSON,
-    Boolean,
-    DateTime,
+    Integer,
+    String,
+    Table,
     TypeDecorator,
-    URL,
     UniqueConstraint,
+    create_engine,
+    event,
 )
-
-from sqlalchemy.orm import registry, relationship, sessionmaker, Session
 from sqlalchemy.engine import Engine
-from urllib.parse import urlparse
-from sqlite3 import Connection as SQLite3Connection
-from typing import Optional
-import pendulum
+from sqlalchemy.orm import Session, registry, relationship, sessionmaker
+
+from .. import models
 
 
 class PendulumDateTime(TypeDecorator):
@@ -225,7 +225,7 @@ def escape_url(url: str, config: dict) -> str:
     ).render_as_string(hide_password=False)
 
 
-def make_engine(config: Optional[dict] = None) -> Engine:
+def make_engine(config: dict | None = None) -> Engine:
     config = config or {}
     url = escape_url(config.get("url", "sqlite://"), config)
     engine_options = config.get("engine_options", {})
@@ -248,7 +248,7 @@ def reset_db(engine: Engine):
 
 
 def make_session_factory(
-    engine: Optional[Engine] = None, config: Optional[dict] = None
+    engine: Engine | None = None, config: dict | None = None
 ) -> Session:
     engine = engine or make_engine(config=config)
     create_db(engine)

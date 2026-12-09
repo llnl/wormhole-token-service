@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, status
-from typing import List
 
 from token_service import adapter
+
 from ..dependencies import (
     AdminTokenAuthenticator,
     require_admin_identity_role,
@@ -11,14 +11,14 @@ from ..pydantic_models import (
 )
 from ..service.uow import BaseUOW
 from ..services import (
-    create_group,
-    remove_group,
-    list_all_groups,
-    add_user_to_group,
-    remove_user_from_group,
-    ServiceException,
     AlreadyExists,
     NotFound,
+    ServiceException,
+    add_user_to_group,
+    create_group,
+    list_all_groups,
+    remove_group,
+    remove_user_from_group,
 )
 
 
@@ -33,7 +33,7 @@ def make_router(
     )
 
     @router.get("", status_code=status.HTTP_200_OK)
-    async def list_groups() -> List[PydanticGroup]:
+    async def list_groups() -> list[PydanticGroup]:
         return [adapter.from_group(group) for group in list_all_groups(UOW)]
 
     @router.post("", status_code=status.HTTP_201_CREATED)
@@ -56,7 +56,6 @@ def make_router(
             remove_group(UOW, group_name)
         except NotFound as e:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=e.msg)
-        return
 
     @router.post(
         "/{group_name}/members/{user_uid}", status_code=status.HTTP_201_CREATED

@@ -1,31 +1,35 @@
+from typing import Annotated
+
 from fastapi import APIRouter, Depends, HTTPException, status
-from typing import List, Annotated
 
 from token_service import adapter
+
 from ..dependencies import (
-    BaseUserAuthDependency,
     AdminTokenAuthenticator,
+    BaseUserAuthDependency,
     require_admin,
     require_admin_impersonation_role,
+)
+from ..models import User
+from ..pydantic_models import (
+    AdminToken as PydanticAdminToken,
 )
 from ..pydantic_models import (
     CreateTokenRequest,
     CreateTokenResponse,
-    AdminToken as PydanticAdminToken,
 )
-from ..models import User
 from ..service.uow import BaseUOW
 from ..services import (
-    list_admin_tokens,
-    remove_admin_token,
-    remove_token_by_id,
-    create_token,
-    get_subtoken,
-    make_composite_token,
-    create_admin_token,
-    ServiceException,
     AlreadyExists,
     NotFound,
+    ServiceException,
+    create_admin_token,
+    create_token,
+    get_subtoken,
+    list_admin_tokens,
+    make_composite_token,
+    remove_admin_token,
+    remove_token_by_id,
 )
 
 
@@ -106,11 +110,11 @@ def make_router(
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=e.msg)
 
     @router.get(
-        "", status_code=status.HTTP_200_OK, response_model=List[PydanticAdminToken]
+        "", status_code=status.HTTP_200_OK, response_model=list[PydanticAdminToken]
     )
     async def list_tokens(
         user: Annotated[User, Depends(require_admin(user_auth))],
-    ) -> List[PydanticAdminToken]:
+    ) -> list[PydanticAdminToken]:
         return [
             adapter.from_admin_token(admin_token)
             for admin_token in list_admin_tokens(UOW)
@@ -127,6 +131,5 @@ def make_router(
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=e.msg)
         except ValueError:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST)
-        return
 
     return router

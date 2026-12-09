@@ -1,7 +1,8 @@
 import argparse
 import copy
-import pytest
 from unittest import mock
+
+import pytest
 
 from token_service.command import seed_dev_user
 from token_service.dependencies import LocalDevAuthenticator
