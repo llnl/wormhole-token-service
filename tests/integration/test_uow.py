@@ -1,22 +1,6 @@
 import pytest
 
-from token_service.service.uow import AlreadyExists, make_sql_uow
-from token_service.store.orm import make_engine, reset_db
-
-
-@pytest.fixture(scope="module")
-def engine():
-    return make_engine()
-
-
-@pytest.fixture(autouse=True)
-def clean_db(engine):
-    reset_db(engine)
-
-
-@pytest.fixture(scope="module")
-def UOW(engine):
-    return make_sql_uow(engine)
+from token_service.service.uow import AlreadyExists
 
 
 def test_unique_keys_are_unique(UOW, make_token, make_scope, make_user, make_group):
