@@ -51,6 +51,25 @@ jobs:
     if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: wormhole
+          POSTGRES_PASSWORD: wormhole
+          POSTGRES_DB: wormhole
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U wormhole"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    # The settings file sets empty credentials, so the URL alone is not enough
+    env:
+      DYNACONF_DB__url: postgresql://localhost:5432/wormhole
+      DYNACONF_DB__username: wormhole
+      DYNACONF_DB__password: wormhole
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -74,6 +93,13 @@ jobs:
 
       - name: Install dependencies
         run: uv sync --locked --dev
+
+      # The tests drop and recreate the tables from the models, so the
+      # migrations are checked against an empty database first
+      - name: Check the migrations against the models
+        run: |
+          uv run alembic upgrade head
+          uv run alembic check
 
       # -rs lists skip reasons, so a missing KDC shows up in the log
       - name: Run tests
