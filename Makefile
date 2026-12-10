@@ -1,5 +1,6 @@
 .PHONY: sync-dev sync-prod lock lock-check build refresh test test-all run-dev \
-        run-prod pre-commit jwks migrate openapi seed run-local-docker-krb test-live-krb
+        run-prod pre-commit jwks migrate check-migrations openapi seed \
+        run-local-docker-krb test-live-krb
 
 .NOTPARALLEL:
 
@@ -50,6 +51,9 @@ jwks:
 
 migrate:
 	uv run alembic upgrade head
+
+check-migrations: migrate
+	uv run alembic check
 
 openapi:
 	uv run wormhole_token_service openapi

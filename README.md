@@ -248,8 +248,9 @@ Token Service database.
 
 ## Testing
 
-CI runs the lint checks and the full test suite on pull requests and on pushes
-to `main`, with the dependencies pinned in `uv.lock`.
+CI runs the lint checks, the migration check and the full test suite on pull
+requests and on pushes to `main`, with the dependencies pinned in `uv.lock`; the
+check and the suite run on Postgres there.
 
 Run lint checks:
 
@@ -273,6 +274,13 @@ Run only the non-integration tests:
 
 ```shell
 uv run pytest -m "not integration"
+```
+
+Check the migrations against the models, as CI does. It needs Postgres, since
+the migrations alter constraints, and applies them first:
+
+```shell
+make check-migrations
 ```
 
 Tox also runs Ruff (`uvx tox -e lint`) and the non-integration tests
