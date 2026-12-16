@@ -136,36 +136,6 @@ extend-select = ["TID251"]
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["TID251"]
 
-[tool.tox]
-legacy_tox_ini = """
-[tox]
-envlist =
-    lint
-    py{311}
-
-[testenv]
-setenv =
-    WORMHOLE_TOKEN_SVC_DIR = {toxinidir}
-deps =
-    pytest==8.3.4
-    pytest-asyncio
-    requests
-    tenacity
-    psycopg2-binary
-    sqlalchemy
-commands = pytest -m "not integration"
-
-[testenv:lint]
-deps =
-    ruff==0.9.7
-commands =
-    ruff check token_service
-    ruff check tests
-    ruff format --check token_service
-    ruff format --check tests
-"""
-
-
 [tool.alembic]
 
 # path to migration scripts.
