@@ -1,3 +1,5 @@
+import pendulum
+
 from .models import AdminToken, Group, Scope, Token, User
 from .pydantic_models import (
     AdminToken as PydanticAdminToken,
@@ -20,11 +22,11 @@ def drop_empty(data: dict) -> dict:
     return {k: v for k, v in data.items() if v}
 
 
-def to_token(p_token: PydanticToken) -> Token:
+def to_token(p_token: PydanticToken, max_lifetime_days: int) -> Token:
     data = {
         "name": p_token.name,
         "nbf": p_token.nbf,
-        "exp": p_token.exp,
+        "exp": p_token.exp or pendulum.now().add(days=max_lifetime_days),
         "paths": p_token.paths,
         "rotatable": p_token.rotatable,
     }

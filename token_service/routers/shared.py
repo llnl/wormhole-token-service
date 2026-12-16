@@ -16,10 +16,11 @@ async def create_token_for_user(
     UOW: BaseUOW,
     user: User,
     token_data: PydanticToken,
+    max_lifetime_days: int,
 ) -> str:
     """Create a token for `user`, mapping service errors onto HTTP ones."""
 
-    token = adapter.to_token(token_data)
+    token = adapter.to_token(token_data, max_lifetime_days)
     token.user_uid = user.uid
     scopes = [_ for _ in token_data.scopes or [] if _]
     try:

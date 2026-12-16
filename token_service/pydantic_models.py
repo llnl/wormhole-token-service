@@ -60,7 +60,9 @@ class TokenRotationRequest(BaseModel):
 
 class TokenConfigResponse(BaseModel):
     session_name: str = Field(description="Name of the MFA session token")
-    max_lifetime_days: int = Field(description="Maximum token lifetime in days")
+    max_lifetime_days: int = Field(
+        description="Maximum token lifetime in days, also the default when none is given"
+    )
 
 
 # Grouped as in settings.toml. Add new values as typed fields so they appear in

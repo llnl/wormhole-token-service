@@ -170,6 +170,41 @@ def test_create_token(server_api, mock_oidc_call, UOW, make_scope):
         assert authenticated(uow, resp.json())
 
 
+def test_create_token_expires_after_the_configured_lifetime(
+    server_api, mock_oidc_call, UOW, config
+):
+    # Setup
+    before = pendulum.now()
+
+    # Execute
+    resp = requests.post(f"{server_api}/latest/token/", data={"name": "foo_token"})
+
+    # Verify
+    resp.raise_for_status()
+    token_id = resp.json().split(".")[0]
+    expected_exp = before.add(days=config["TOKEN"]["max_lifetime_days"])
+    with UOW() as uow:
+        exp = uow.token_repo.get(token_id).exp
+    assert abs(exp.timestamp() - expected_exp.timestamp()) < 60
+
+
+def test_create_token_keeps_an_explicit_expiration(server_api, mock_oidc_call, UOW):
+    # Setup
+    exp = pendulum.now().add(days=3)
+
+    # Execute
+    resp = requests.post(
+        f"{server_api}/latest/token/",
+        data={"name": "foo_token", "exp": exp.timestamp()},
+    )
+
+    # Verify
+    resp.raise_for_status()
+    token_id = resp.json().split(".")[0]
+    with UOW() as uow:
+        assert uow.token_repo.get(token_id).exp.timestamp() == exp.timestamp()
+
+
 @pytest.mark.skip(reason="requires postgres specific feature")
 def test_create_token_fails_with_same_name(server_api, mock_oidc_call, UOW, make_scope):
     # Setup
@@ -654,6 +689,31 @@ def test_create_token_for_user(
     token_data = resp.json()
     with UOW() as uow:
         assert authenticated(uow, token_data["token"])
+
+
+def test_create_token_for_user_expires_after_the_configured_lifetime(
+    server_api, UOW, admin_impersonation_auth_headers, make_user, config
+):
+    # Setup
+    user = make_user()
+    with UOW() as uow:
+        uow.user_repo.add(user)
+    before = pendulum.now()
+
+    # Execute
+    resp = requests.post(
+        f"{server_api}/latest/admin/token/{user.uid}",
+        headers=admin_impersonation_auth_headers,
+        json={"token": {"name": "foo_token"}},
+    )
+
+    # Verify
+    resp.raise_for_status()
+    token_id = resp.json()["token"].split(".")[0]
+    expected_exp = before.add(days=config["TOKEN"]["max_lifetime_days"])
+    with UOW() as uow:
+        exp = uow.token_repo.get(token_id).exp
+    assert abs(exp.timestamp() - expected_exp.timestamp()) < 60
 
 
 def test_delete_token_by_id_for_user(
