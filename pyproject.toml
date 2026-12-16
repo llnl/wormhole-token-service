@@ -107,6 +107,10 @@ testpaths = [
 ]
 tmp_path_retention_policy = "failed"
 
+[tool.coverage.run]
+source = ["token_service"]
+branch = true
+
 [tool.bumpversion]
 allow_dirty = false
 commit = true

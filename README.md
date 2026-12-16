@@ -258,11 +258,13 @@ uv run ruff check token_service tests
 uv run ruff format --check token_service tests
 ```
 
-Run the full test suite, as CI does:
+Run the full suite with a coverage report, as CI does:
 
 ```shell
-uv run pytest
+uv run pytest --cov --cov-report=term-missing
 ```
+
+Add `--cov-report=html` for a browsable report in `htmlcov/`.
 
 The Kerberos integration tests boot an ephemeral MIT krb5 realm with `k5test`
 and are skipped when MIT krb5 is not installed. On Debian or Ubuntu, install
