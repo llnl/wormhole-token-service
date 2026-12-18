@@ -7,6 +7,8 @@ from unittest import mock
 import pytest
 import requests
 from fastapi import HTTPException, Response, status
+from joserfc import jwt
+from joserfc.jws import JWSRegistry
 
 from tests.helpers.fake_deps import fake_handshake
 from token_service.dependencies import (
@@ -263,6 +265,62 @@ async def test_user_jwt_authenticator_raises_401_on_bad_signature(
             with pytest.raises(HTTPException) as excinfo:
                 await jwt_auth("some.bad.signature.jwt")
             assert excinfo.value.status_code == status.HTTP_401_UNAUTHORIZED
+
+
+def make_jwt_with_extra_header(jwt_config, a_persisted_user, **extra_header):
+    """Sign a JWT whose header carries provider-specific parameters.
+
+    joserfc checks headers on encode too, so this relaxes that to mint the
+    token the way a provider would; the decode side under test stays strict.
+    """
+    header = {"alg": jwt_config.alg, "kid": jwt_config.active_kid, **extra_header}
+    return jwt.encode(
+        header,
+        {"sub": a_persisted_user.uid},
+        jwt_config.signing_secret,
+        registry=JWSRegistry(strict_check_header=False),
+    )
+
+
+@pytest.mark.asyncio
+async def test_user_jwt_authenticator_accepts_configured_extra_header(
+    UOW, a_persisted_user, oauth_jwt_config, jwt_config, a_jwks_response
+):
+    """Test UserJWTAuthenticator accepts header parameters in extra_headers."""
+    # Setup - PingFederate access tokens carry a `pi.atm` header parameter
+    config = {**oauth_jwt_config, "extra_headers": ["pi.atm"]}
+    a_jwt = make_jwt_with_extra_header(
+        jwt_config, a_persisted_user, **{"pi.atm": "abc"}
+    )
+
+    with mock.patch("token_service.dependencies.requests") as mock_requests:
+        mock_requests.get.return_value = a_jwks_response
+        jwt_auth = UserJWTAuthenticator(config=config, UOW=UOW)
+
+        # Execute
+        user = await jwt_auth(a_jwt)
+
+    # Verify
+    assert user.uid == a_persisted_user.uid
+
+
+@pytest.mark.asyncio
+async def test_user_jwt_authenticator_raises_401_on_unknown_header(
+    UOW, a_persisted_user, oauth_jwt_config, jwt_config, a_jwks_response
+):
+    """Test UserJWTAuthenticator rejects header parameters not in extra_headers."""
+    # Setup
+    config = {**oauth_jwt_config, "extra_headers": ["pi.atm"]}
+    a_jwt = make_jwt_with_extra_header(jwt_config, a_persisted_user, unknown="abc")
+
+    with mock.patch("token_service.dependencies.requests") as mock_requests:
+        mock_requests.get.return_value = a_jwks_response
+        jwt_auth = UserJWTAuthenticator(config=config, UOW=UOW)
+
+        # Execute and Verify
+        with pytest.raises(HTTPException) as excinfo:
+            await jwt_auth(a_jwt)
+        assert excinfo.value.status_code == status.HTTP_401_UNAUTHORIZED
 
 
 def test_user_jwt_authenticator_created_from_config(config, UOW):
