@@ -57,6 +57,9 @@ leeway = 300
 jwks_cache_ttl = 300
 # Optional: issuer = "https://oauth2-proxy.example.com"
 # Optional: audience = "wormhole"
+# Optional: non-standard JWS header parameters the provider adds to access
+# tokens, which are otherwise rejected (PingFederate sets `pi.atm`)
+# extra_headers = ["pi.atm"]
 
 [default.AUTH.admin]
 secret_key = "secret"

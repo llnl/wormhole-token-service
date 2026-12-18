@@ -23,6 +23,8 @@ from fastapi.responses import RedirectResponse
 from joserfc import jwt
 from joserfc.errors import JoseError
 from joserfc.jwk import KeySet
+from joserfc.jws import JWSRegistry
+from joserfc.registry import HeaderParameter
 from starlette.middleware.sessions import SessionMiddleware
 
 from .auth.kerberos import (
@@ -347,6 +349,7 @@ class BaseJWTAuthenticator:
     jwks_cache_ttl: int = field(kw_only=True)
     leeway: int = field(kw_only=True)
     claims_registry: jwt.JWTClaimsRegistry = field(kw_only=True)
+    jws_registry: JWSRegistry = field(kw_only=True)
 
     def __hash__(self):
         return hash(self.__class__.__name__)
@@ -386,6 +389,22 @@ class BaseJWTAuthenticator:
             }
 
         return jwt.JWTClaimsRegistry(**options)
+
+    @jws_registry.default
+    def _jws_registry(self):
+        """Build JWS header registry with optional provider-specific parameters.
+
+        joserfc rejects JWS header parameters it does not recognize. Some
+        providers add their own (PingFederate sets `pi.atm`), so config
+        'extra_headers' lists the ones to accept. Any other unknown header
+        parameter is still rejected.
+        """
+        return JWSRegistry(
+            header_registry={
+                name: HeaderParameter(f"{name} (provider-specific)", "str")
+                for name in self.config.get("extra_headers", [])
+            }
+        )
 
     def __attrs_post_init__(self):
         """Attrs post init.
@@ -440,7 +459,9 @@ class BaseJWTAuthenticator:
             HTTPException: 401 if JWT is invalid, expired, bad signature, or claims fail
         """
         try:
-            token = jwt.decode(token_string, self.get_jwks())
+            token = jwt.decode(
+                token_string, self.get_jwks(), registry=self.jws_registry
+            )
             self.claims_registry.validate(token.claims)
             return token.claims
         except JoseError as e:
