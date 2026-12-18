@@ -79,7 +79,11 @@ def make_sql_uow(engine: Engine) -> Callable[[], SqlUOW]:
     @contextmanager
     def _fn():
         with Session() as session:
-            yield SqlUOW(session)
+            try:
+                yield SqlUOW(session)
+            except repository.NotFound as e:
+                session.rollback()
+                raise NotFound(e.msg)
 
             try:
                 session.commit()
@@ -88,9 +92,6 @@ def make_sql_uow(engine: Engine) -> Callable[[], SqlUOW]:
                 if "unique" in str(e.orig).lower():
                     raise AlreadyExists("")
                 raise UOWException(e)
-            except repository.NotFound as e:
-                session.rollback()
-                raise NotFound(e.msg)
             except Exception as e:
                 session.rollback()
                 raise UOWException(e) from e
