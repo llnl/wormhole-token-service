@@ -6,7 +6,6 @@ import pytest
 from joserfc import jwt
 
 from token_service import models, services
-from token_service.store import repository
 
 
 @pytest.fixture
@@ -268,9 +267,7 @@ def test_create_token_fails_when_invalid_scope(
     token = make_token(value=original_token)  # make pre hash token
 
     # Execute and Verify
-    # The repository's NotFound escapes: make_sql_uow only wraps the commit, so
-    # errors raised inside the block skip its mapping to the service's NotFound.
-    with pytest.raises(repository.NotFound):
+    with pytest.raises(services.NotFound):
         services.create_token(UOW, token, ["bad_scope"])
 
 

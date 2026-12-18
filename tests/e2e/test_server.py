@@ -239,8 +239,8 @@ def test_create_token_fails_with_invalid_scope(server_api, mock_oidc_call, UOW):
     resp = requests.post(f"{server_api}/latest/token/", data=token_data)
 
     # Verify
-    with pytest.raises(HTTPError):
-        resp.raise_for_status()
+    assert resp.status_code == 404
+    assert resp.json()["detail"] == "Scope not found"
 
 
 def test_list_tokens(server_api, a_persisted_token, mock_oidc_call, UOW):
@@ -659,6 +659,15 @@ def test_delete_admin_token_by_value(server_api, mock_oidc_admin, UOW):
         assert not uow.admin_token_repo.get(plain_admin_token)
 
 
+def test_delete_admin_token_fails_when_token_not_found(server_api, mock_oidc_admin):
+    # Execute
+    resp = requests.delete(f"{server_api}/latest/admin/token/1.foo")
+
+    # Verify
+    assert resp.status_code == 404
+    assert resp.json()["detail"] == "Admin Token not found"
+
+
 def test_create_token_for_user(
     server_api, UOW, admin_impersonation_auth_headers, make_scope, make_user, make_token
 ):
@@ -689,6 +698,24 @@ def test_create_token_for_user(
     token_data = resp.json()
     with UOW() as uow:
         assert authenticated(uow, token_data["token"])
+
+
+def test_create_token_for_user_fails_with_invalid_scope(
+    server_api, admin_impersonation_auth_headers, a_persisted_user
+):
+    # Setup
+    request_data = {"token": {"name": "foo_token", "scopes": ["abc"]}}
+
+    # Execute
+    resp = requests.post(
+        f"{server_api}/latest/admin/token/{a_persisted_user.uid}",
+        headers=admin_impersonation_auth_headers,
+        json=request_data,
+    )
+
+    # Verify
+    assert resp.status_code == 400
+    assert resp.json()["detail"] == "Scope not found"
 
 
 def test_create_token_for_user_expires_after_the_configured_lifetime(
@@ -984,6 +1011,18 @@ def test_delete_user(server_api, UOW, a_persisted_user, admin_identity_auth_head
         assert not uow.user_repo.get(a_persisted_user.uid)
 
 
+def test_delete_user_fails_when_user_not_found(server_api, admin_identity_auth_headers):
+    # Execute
+    resp = requests.delete(
+        f"{server_api}/latest/admin/users/missing-user",
+        headers=admin_identity_auth_headers,
+    )
+
+    # Verify
+    assert resp.status_code == 404
+    assert resp.json()["detail"] == "User missing-user does not exist"
+
+
 def test_list_users(server_api, UOW, a_persisted_user, admin_identity_auth_headers):
     # Setup and Execute
     resp = requests.get(
@@ -1028,6 +1067,20 @@ def test_delete_group(server_api, UOW, admin_identity_auth_headers, a_persisted_
     assert resp.status_code == 204
     with UOW() as uow:
         assert not uow.group_repo.get(a_persisted_group.name)
+
+
+def test_delete_group_fails_when_group_not_found(
+    server_api, admin_identity_auth_headers
+):
+    # Execute
+    resp = requests.delete(
+        f"{server_api}/latest/admin/groups/missing-group",
+        headers=admin_identity_auth_headers,
+    )
+
+    # Verify
+    assert resp.status_code == 404
+    assert resp.json()["detail"] == "Group missing-group does not exist"
 
 
 def test_list_groups(
