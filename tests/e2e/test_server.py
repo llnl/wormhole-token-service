@@ -170,6 +170,23 @@ def test_create_token(server_api, mock_oidc_call, UOW, make_scope):
         assert authenticated(uow, resp.json())
 
 
+def test_create_token_limits_the_name_length(server_api, mock_oidc_call):
+    # Execute
+    resp = requests.post(f"{server_api}/latest/token/", data={"name": "a" * 257})
+
+    # Verify
+    assert resp.status_code == 422
+    assert (
+        resp.json()["detail"][0]["msg"] == "String should have at most 256 characters"
+    )
+
+    # Execute
+    resp = requests.post(f"{server_api}/latest/token/", data={"name": "a" * 256})
+
+    # Verify
+    assert resp.status_code == 201
+
+
 def test_create_token_expires_after_the_configured_lifetime(
     server_api, mock_oidc_call, UOW, config
 ):
@@ -556,6 +573,38 @@ def test_create_user(server_api, UOW, a_user_duid, admin_identity_auth_headers):
     assert resp.json() == sync_user_data
 
 
+@pytest.mark.parametrize(("field", "max_length"), [("uid", 32), ("duid", 128)])
+def test_create_user_limits_the_field_lengths(
+    server_api, admin_identity_auth_headers, field, max_length
+):
+    # Setup
+    sync_user_data = {"uid": "sync_user", "duid": "abc"}
+
+    # Execute
+    resp = requests.post(
+        f"{server_api}/latest/admin/users",
+        headers=admin_identity_auth_headers,
+        json=sync_user_data | {field: "a" * (max_length + 1)},
+    )
+
+    # Verify
+    assert resp.status_code == 422
+    assert (
+        resp.json()["detail"][0]["msg"]
+        == f"String should have at most {max_length} characters"
+    )
+
+    # Execute
+    resp = requests.post(
+        f"{server_api}/latest/admin/users",
+        headers=admin_identity_auth_headers,
+        json=sync_user_data | {field: "a" * max_length},
+    )
+
+    # Verify
+    assert resp.status_code == 201
+
+
 def test_create_user_fails_unauthorized_admin_token(
     server_api, UOW, a_user_duid, admin_impersonation_auth_headers
 ):
@@ -587,6 +636,27 @@ def test_create_admin_token(server_api, mock_oidc_admin, UOW):
     with UOW() as uow:
         stored = uow.admin_token_repo.get(admin_id)
     assert stored and stored.name == admin_token_data["name"]
+
+
+def test_create_admin_token_limits_the_name_length(server_api, mock_oidc_admin):
+    # Execute
+    resp = requests.post(
+        f"{server_api}/latest/admin/token", json={"name": "a" * 129, "role": "ANY"}
+    )
+
+    # Verify
+    assert resp.status_code == 422
+    assert (
+        resp.json()["detail"][0]["msg"] == "String should have at most 128 characters"
+    )
+
+    # Execute
+    resp = requests.post(
+        f"{server_api}/latest/admin/token", json={"name": "a" * 128, "role": "ANY"}
+    )
+
+    # Verify
+    assert resp.status_code == 201
 
 
 def test_create_admin_token_fails_when_unprivledged_user(
@@ -714,6 +784,31 @@ def test_create_token_for_user_expires_after_the_configured_lifetime(
     with UOW() as uow:
         exp = uow.token_repo.get(token_id).exp
     assert abs(exp.timestamp() - expected_exp.timestamp()) < 60
+
+
+def test_create_token_for_user_limits_the_external_id_length(
+    server_api, admin_impersonation_auth_headers, a_persisted_user
+):
+    # Execute
+    resp = requests.post(
+        f"{server_api}/latest/admin/token/{a_persisted_user.uid}",
+        headers=admin_impersonation_auth_headers,
+        json={"token": {"name": "foo_token"}, "external_id": "a" * 37},
+    )
+
+    # Verify
+    assert resp.status_code == 422
+    assert resp.json()["detail"][0]["msg"] == "String should have at most 36 characters"
+
+    # Execute
+    resp = requests.post(
+        f"{server_api}/latest/admin/token/{a_persisted_user.uid}",
+        headers=admin_impersonation_auth_headers,
+        json={"token": {"name": "foo_token"}, "external_id": "a" * 36},
+    )
+
+    # Verify
+    assert resp.status_code == 201
 
 
 def test_delete_token_by_id_for_user(
@@ -1014,6 +1109,29 @@ def test_create_group(server_api, UOW, admin_identity_auth_headers):
     assert resp.status_code == 201
     with UOW() as uow:
         assert uow.group_repo.get(group_name)
+
+
+def test_create_group_limits_the_name_length(server_api, admin_identity_auth_headers):
+    # Execute
+    resp = requests.post(
+        f"{server_api}/latest/admin/groups",
+        headers=admin_identity_auth_headers,
+        json={"name": "a" * 33},
+    )
+
+    # Verify
+    assert resp.status_code == 422
+    assert resp.json()["detail"][0]["msg"] == "String should have at most 32 characters"
+
+    # Execute
+    resp = requests.post(
+        f"{server_api}/latest/admin/groups",
+        headers=admin_identity_auth_headers,
+        json={"name": "a" * 32},
+    )
+
+    # Verify
+    assert resp.status_code == 201
 
 
 def test_delete_group(server_api, UOW, admin_identity_auth_headers, a_persisted_group):

@@ -6,7 +6,7 @@ from .models import AdminRole
 
 
 class Token(BaseModel):
-    name: str
+    name: str = Field(max_length=256)
     id: str | None = None
     iat: float | None = None
     nbf: float | None = None
@@ -19,7 +19,7 @@ class Token(BaseModel):
 class CreateTokenRequest(BaseModel):
     token: Token
     parent_id: str | None = ""
-    external_id: str | None = ""
+    external_id: str | None = Field(default="", max_length=36)
 
 
 class CreateTokenResponse(BaseModel):
@@ -27,12 +27,12 @@ class CreateTokenResponse(BaseModel):
 
 
 class User(BaseModel):
-    uid: str
-    duid: str | None
+    uid: str = Field(max_length=32)
+    duid: str | None = Field(max_length=128)
 
 
 class Group(BaseModel):
-    name: str
+    name: str = Field(max_length=32)
     members: list | None = []
 
 
@@ -46,7 +46,7 @@ class JWKSet(BaseModel):
 
 
 class AdminToken(BaseModel):
-    name: str
+    name: str = Field(max_length=128)
     role: AdminRole
 
 
