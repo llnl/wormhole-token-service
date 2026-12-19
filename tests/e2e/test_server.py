@@ -205,6 +205,120 @@ def test_create_token_keeps_an_explicit_expiration(server_api, mock_oidc_call, U
         assert uow.token_repo.get(token_id).exp.timestamp() == exp.timestamp()
 
 
+def test_create_token_keeps_an_explicit_start(server_api, mock_oidc_call, UOW):
+    # Setup
+    nbf = pendulum.now().add(days=1)
+    exp = pendulum.now().add(days=2)
+
+    # Execute
+    resp = requests.post(
+        f"{server_api}/latest/token/",
+        data={"name": "foo_token", "nbf": nbf.timestamp(), "exp": exp.timestamp()},
+    )
+
+    # Verify
+    resp.raise_for_status()
+    token_id = resp.json().split(".")[0]
+    with UOW() as uow:
+        assert uow.token_repo.get(token_id).nbf.timestamp() == nbf.timestamp()
+
+
+def test_create_token_refuses_an_expiration_past_the_maximum(
+    server_api, mock_oidc_call, config
+):
+    # Setup
+    max_lifetime_days = config["TOKEN"]["max_lifetime_days"]
+    exp = pendulum.now().add(days=max_lifetime_days + 1)
+
+    # Execute
+    resp = requests.post(
+        f"{server_api}/latest/token/",
+        data={"name": "foo_token", "exp": exp.timestamp()},
+    )
+
+    # Verify
+    assert resp.status_code == 422
+    assert (
+        resp.json()["detail"]
+        == f"Expiration exceeds the maximum lifetime ({max_lifetime_days} days)"
+    )
+
+
+def test_create_token_refuses_an_expiration_in_the_past(server_api, mock_oidc_call):
+    # Setup
+    exp = pendulum.now().subtract(days=1)
+
+    # Execute
+    resp = requests.post(
+        f"{server_api}/latest/token/",
+        data={"name": "foo_token", "exp": exp.timestamp()},
+    )
+
+    # Verify
+    assert resp.status_code == 422
+    assert resp.json()["detail"] == "Expiration must be in the future"
+
+
+def test_create_token_refuses_a_start_after_the_expiration(server_api, mock_oidc_call):
+    # Setup
+    nbf = pendulum.now().add(days=2)
+    exp = pendulum.now().add(days=1)
+
+    # Execute
+    resp = requests.post(
+        f"{server_api}/latest/token/",
+        data={"name": "foo_token", "nbf": nbf.timestamp(), "exp": exp.timestamp()},
+    )
+
+    # Verify
+    assert resp.status_code == 422
+    assert (
+        resp.json()["detail"] == "Not-before time must be earlier than the expiration"
+    )
+
+
+def test_create_token_refuses_a_start_after_the_default_expiration(
+    server_api, mock_oidc_call, config
+):
+    # Setup
+    nbf = pendulum.now().add(days=config["TOKEN"]["max_lifetime_days"] + 1)
+
+    # Execute
+    resp = requests.post(
+        f"{server_api}/latest/token/",
+        data={"name": "foo_token", "nbf": nbf.timestamp()},
+    )
+
+    # Verify
+    assert resp.status_code == 422
+    assert (
+        resp.json()["detail"] == "Not-before time must be earlier than the expiration"
+    )
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "message"),
+    [
+        ("exp", "nan", "Expiration is not a valid date"),
+        ("exp", "inf", "Expiration is not a valid date"),
+        ("exp", "1e18", "Expiration is not a valid date"),
+        ("nbf", "nan", "Not-before time is not a valid date"),
+        ("nbf", "-1e18", "Not-before time is not a valid date"),
+    ],
+)
+def test_create_token_refuses_a_value_that_is_not_a_date(
+    server_api, mock_oidc_call, field, value, message
+):
+    # Execute
+    resp = requests.post(
+        f"{server_api}/latest/token/", data={"name": "foo_token", field: value}
+    )
+
+    # Verify
+    assert resp.status_code == 422
+    assert resp.json()["detail"] == message
+
+
 @pytest.mark.skip(reason="requires postgres specific feature")
 def test_create_token_fails_with_same_name(server_api, mock_oidc_call, UOW, make_scope):
     # Setup
@@ -940,6 +1054,28 @@ def test_create_subtoken_for_user_allows_the_same_name_across_communities(
     assert first_plain_token != second_plain_token
 
 
+def test_create_token_for_user_refuses_an_expiration_past_the_maximum(
+    server_api, admin_impersonation_auth_headers, a_persisted_user, config
+):
+    # Setup
+    max_lifetime_days = config["TOKEN"]["max_lifetime_days"]
+    exp = pendulum.now().add(days=max_lifetime_days + 1)
+
+    # Execute
+    resp = requests.post(
+        f"{server_api}/latest/admin/token/{a_persisted_user.uid}",
+        headers=admin_impersonation_auth_headers,
+        json={"token": {"name": "foo_token", "exp": exp.timestamp()}},
+    )
+
+    # Verify
+    assert resp.status_code == 422
+    assert (
+        resp.json()["detail"]
+        == f"Expiration exceeds the maximum lifetime ({max_lifetime_days} days)"
+    )
+
+
 def test_create_token_for_user_fails_when_unauthorized_admin_token(
     server_api, make_user, make_scope, UOW, admin_identity_auth_headers
 ):
@@ -1318,3 +1454,28 @@ def test_rotate_token_fails_when_expired(
     with pytest.raises(HTTPError):
         resp.raise_for_status()
     assert resp.status_code == 401
+
+
+@pytest.mark.parametrize("exp_days", [0, -5])
+def test_rotate_token_refuses_a_lifetime_below_one_day(
+    server_api, UOW, a_persisted_token, a_token_value, exp_days
+):
+    # Setup
+    with UOW() as uow:
+        uow.token_repo.get(a_persisted_token.id).rotatable = True
+    headers = {"X-Token": f"{a_persisted_token.id}.{a_token_value}"}
+
+    # Execute
+    resp = requests.put(
+        f"{server_api}/latest/token/rotate",
+        headers=headers,
+        params={"exp_days": exp_days},
+    )
+
+    # Verify
+    assert resp.status_code == 422
+    assert (
+        resp.json()["detail"][0]["msg"] == "Input should be greater than or equal to 1"
+    )
+    with UOW() as uow:
+        assert uow.token_repo.get(a_persisted_token.id).rotatable

@@ -65,6 +65,7 @@ def make_router(
         creds: Annotated[TokenCredentials, Depends(token_auth)],
         exp_days: int | None = Query(
             None,
+            ge=1,
             description="Requested token lifetime in days (max: configured max_lifetime)",
         ),
     ) -> str:

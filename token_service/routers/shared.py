@@ -20,7 +20,12 @@ async def create_token_for_user(
 ) -> str:
     """Create a token for `user`, mapping service errors onto HTTP ones."""
 
-    token = adapter.to_token(token_data, max_lifetime_days)
+    try:
+        token = adapter.to_token(token_data, max_lifetime_days)
+    except ValueError as e:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(e)
+        )
     token.user_uid = user.uid
     scopes = [_ for _ in token_data.scopes or [] if _]
     try:
