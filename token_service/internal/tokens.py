@@ -68,7 +68,12 @@ def make_router(
         user_uid: str,
         request_data: CreateTokenRequest,
     ) -> CreateTokenResponse:
-        token = adapter.to_token(request_data.token, max_lifetime_days)
+        try:
+            token = adapter.to_token(request_data.token, max_lifetime_days)
+        except ValueError as e:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(e)
+            )
         token.user_uid = user_uid
         scopes = [_ for _ in request_data.token.scopes or [] if _]
         try:

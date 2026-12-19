@@ -22,11 +22,32 @@ def drop_empty(data: dict) -> dict:
     return {k: v for k, v in data.items() if v}
 
 
+def to_datetime(timestamp: float, label: str) -> pendulum.DateTime:
+    try:
+        return pendulum.from_timestamp(timestamp)
+    except (ValueError, OverflowError, OSError):
+        raise ValueError(f"{label} is not a valid date") from None
+
+
 def to_token(p_token: PydanticToken, max_lifetime_days: int) -> Token:
+    now = pendulum.now()
+    latest_exp = now.add(days=max_lifetime_days)
+    exp = to_datetime(p_token.exp, "Expiration") if p_token.exp else latest_exp
+    nbf = to_datetime(p_token.nbf, "Not-before time") if p_token.nbf else None
+
+    if exp <= now:
+        raise ValueError("Expiration must be in the future")
+    if exp > latest_exp:
+        raise ValueError(
+            f"Expiration exceeds the maximum lifetime ({max_lifetime_days} days)"
+        )
+    if nbf and nbf >= exp:
+        raise ValueError("Not-before time must be earlier than the expiration")
+
     data = {
         "name": p_token.name,
-        "nbf": p_token.nbf,
-        "exp": p_token.exp or pendulum.now().add(days=max_lifetime_days),
+        "nbf": nbf,
+        "exp": exp,
         "paths": p_token.paths,
         "rotatable": p_token.rotatable,
     }
