@@ -25,6 +25,7 @@ from .shared import create_token_for_user
 def make_router(
     UOW: BaseUOW,
     auth: BaseUserAuthDependency,
+    session_auth: BaseUserAuthDependency,
     token_auth: TokenAuthenticator,
     token_config: dict,
 ):
@@ -55,7 +56,7 @@ def make_router(
 
     @router.post("", status_code=status.HTTP_201_CREATED)
     async def create(
-        user: Annotated[User, Depends(auth)],
+        user: Annotated[User, Depends(session_auth)],
         token_data: Annotated[PydanticToken, Form()],
     ) -> str:
         return await create_token_for_user(UOW, user, token_data, max_lifetime_days)
@@ -90,7 +91,7 @@ def make_router(
 
     @router.patch("/attestation", status_code=status.HTTP_204_NO_CONTENT)
     async def attestation(
-        user: Annotated[User, Depends(auth)],
+        user: Annotated[User, Depends(session_auth)],
         req: TokenRotationRequest,
     ):
         try:
@@ -110,7 +111,7 @@ def make_router(
 
     @router.delete("/{token_value}", status_code=status.HTTP_204_NO_CONTENT)
     async def delete_by_value(
-        user: Annotated[User, Depends(auth)],
+        user: Annotated[User, Depends(session_auth)],
         token_value: str,
     ):
         try:
@@ -125,7 +126,7 @@ def make_router(
 
     @router.delete("", status_code=status.HTTP_204_NO_CONTENT)
     async def delete_by_name(
-        user: Annotated[User, Depends(auth)],
+        user: Annotated[User, Depends(session_auth)],
         name: str = Query(..., description="Name of the token to delete"),
     ):
         try:
