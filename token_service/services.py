@@ -248,6 +248,7 @@ def create_jwt_from_token(
             "duid": retrieved_token.user.duid,
             "sub": retrieved_token.user_uid,
             "token_id": token_id,
+            "auth_type": models.AuthType.TOKEN.value,
         }
 
         return jwt.encode(header, payload, jwt_config.signing_secret)
@@ -276,6 +277,7 @@ def create_jwt_from_user(
         "duid": user.duid,
         "sub": user.uid,
         "token_id": token_id,
+        "auth_type": models.AuthType.SESSION.value,
     }
 
     return jwt.encode(header, payload, jwt_config.signing_secret)

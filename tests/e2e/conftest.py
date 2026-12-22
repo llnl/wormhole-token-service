@@ -44,18 +44,18 @@ async def server(config):
     ):
         server = make_server(config)
 
-        t = Thread(target=server.run)
-        t.start()
+    t = Thread(target=server.run)
+    t.start()
 
-        @retry(wait=wait_fixed(3))
-        def wait_up():
-            if not server.started:
-                raise RuntimeError("Server not started")
+    @retry(wait=wait_fixed(3))
+    def wait_up():
+        if not server.started:
+            raise RuntimeError("Server not started")
 
-        wait_up()
-        yield f"http://{server.config.host}:{server.config.port}"
-        server.should_exit = True
-        t.join()
+    wait_up()
+    yield f"http://{server.config.host}:{server.config.port}"
+    server.should_exit = True
+    t.join()
 
 
 @pytest.fixture(scope="session")

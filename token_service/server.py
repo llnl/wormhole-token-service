@@ -5,12 +5,14 @@ from attrs import define, field
 from fastapi import APIRouter
 from fastapi.openapi.utils import get_openapi
 from fastapi_offline import FastAPIOffline
+from joserfc.jwk import KeySet
 
 from token_service import __version__
 
 from .dependencies import (
     AdminTokenAuthenticator,
     AuthenticatorFactory,
+    SessionJWTAuthenticator,
     TokenAuthenticator,
     UserJWTAuthenticator,
 )
@@ -76,12 +78,16 @@ def make_app(config: dict) -> FastAPIOffline:
     auth_name = auth_config.get("auth_name", "authlib_oidc")
     if auth_name == "user_jwt":
         # Use in-memory JWKS for self-issued tokens (avoids HTTP deadlock)
-        auth = UserJWTAuthenticator(
-            config=auth_config["user_jwt"], UOW=UOW, jwks=jwt_config.jwks
+        jwks = KeySet.import_key_set(jwt_config.jwks.keys)
+        auth = UserJWTAuthenticator(config=auth_config["user_jwt"], UOW=UOW, jwks=jwks)
+        session_auth = SessionJWTAuthenticator(
+            config=auth_config["user_jwt"], UOW=UOW, jwks=jwks
         )
     else:
         # Use factory for other auth types
         auth = authenticator_factory.make_authenticator(UOW, auth_config)
+        # These only ever authenticate an interactive login
+        session_auth = auth
 
     # JWT authenticator for /mfa/jwt endpoint (always validates oauth2-proxy JWTs)
     oauth_jwt_config = auth_config["oauth_jwt"]
@@ -96,15 +102,20 @@ def make_app(config: dict) -> FastAPIOffline:
     api_version = config["API_VERSION"]
     endpoints = [
         Endpoint(
-            api_version, make_admin_user_router(UOW, auth, admin_token_auth), False
+            api_version,
+            make_admin_user_router(UOW, session_auth, admin_token_auth),
+            False,
         ),
         Endpoint(api_version, make_admin_group_router(UOW, admin_token_auth), False),
         Endpoint(
             api_version,
-            make_admin_token_router(UOW, auth, admin_token_auth, token_config),
+            make_admin_token_router(UOW, session_auth, admin_token_auth, token_config),
             False,
         ),
-        Endpoint(api_version, make_token_router(UOW, auth, token_auth, token_config)),
+        Endpoint(
+            api_version,
+            make_token_router(UOW, auth, session_auth, token_auth, token_config),
+        ),
         Endpoint(
             api_version, make_well_known_router(jwt_config.jwks), prefix="", versions=[]
         ),

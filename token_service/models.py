@@ -170,6 +170,13 @@ class JWTConfig:
         return self.jwks.key_map[self.active_kid].private_key
 
 
+class AuthType(StrEnum):
+    """How the user authenticated, recorded in the JWT's `auth_type` claim."""
+
+    SESSION = "session"  # interactive login, exchanged at /mfa/jwt
+    TOKEN = "token"  # Wormhole access token, exchanged at /token/jwt
+
+
 class AdminRole(StrEnum):
     ANY = "ANY"
     IMPERSONATION = "IMPERSONATION"
