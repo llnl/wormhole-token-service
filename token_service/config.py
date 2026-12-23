@@ -1,4 +1,4 @@
-from dynaconf import Dynaconf
+from dynaconf import Dynaconf, Validator
 
 settings = Dynaconf(
     envvar_prefix="DYNACONF",
@@ -8,7 +8,19 @@ settings = Dynaconf(
         ".secrets.toml",
     ],
     environments=True,
+    validators=[
+        Validator(
+            "TOKEN",
+            condition=lambda token: (
+                token.max_lifetime_days <= token.attestation.period_days
+            ),
+            messages={
+                "condition": "TOKEN.max_lifetime_days must not exceed TOKEN.attestation.period_days"
+            },
+        ),
+    ],
 )
+settings.validators.validate()
 
 # `envvar_prefix` = export envvars with `export DYNACONF_FOO=bar`.
 # `settings_files` = Load these files in the order.

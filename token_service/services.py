@@ -121,6 +121,7 @@ def create_token(
 
             if parent_token:
                 token.parent_id = parent_token.id
+                token.attested_until = None
             else:
                 token.value = bcrypt.hashpw(
                     token.value.encode(), bcrypt.gensalt(12)
