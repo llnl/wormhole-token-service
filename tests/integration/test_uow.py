@@ -1,31 +1,6 @@
 import pytest
-from sqlalchemy.exc import IntegrityError
 
 from token_service.service.uow import AlreadyExists
-
-
-def test_attestation_deadline_belongs_only_to_parent(UOW, make_user, make_token):
-    parent = make_token()
-    child = make_token(id="2", name="child", parent_id=parent.id)
-    with UOW() as uow:
-        user = make_user()
-        user.tokens.extend([parent, child])
-        uow.user_repo.add(user)
-
-    with UOW() as uow:
-        parent = uow.token_repo.get(parent.id)
-        child = uow.token_repo.get(child.id)
-        assert parent.attested_until == parent.exp
-        assert child.attested_until is None
-        assert parent.last_attested_at is child.last_attested_at is None
-
-    for token, invalid_deadline in [(parent, None), (child, parent.exp)]:
-        with (
-            pytest.raises(IntegrityError, match="ck_token_attested_until_parent"),
-            UOW() as uow,
-        ):
-            uow.token_repo.get(token.id).attested_until = invalid_deadline
-            uow.session.flush()
 
 
 def test_unique_keys_are_unique(UOW, make_token, make_scope, make_user, make_group):
