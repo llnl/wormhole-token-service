@@ -42,6 +42,13 @@ class Token:
     session: bool = field(default=False)
     last_used: pendulum.DateTime = field(default=None)
     rotatable: bool = field(default=False)
+    attested_until: pendulum.DateTime | None = field()
+    last_attested_at: pendulum.DateTime | None = None
+
+    @attested_until.default
+    def _default_attested_until(self):
+        # Until creation counts as an attestation, mirror the migration backfill.
+        return self.exp if self.parent_id is None else None
 
 
 @define(slots=False)
