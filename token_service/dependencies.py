@@ -31,7 +31,7 @@ from .auth.kerberos import (
     KerberosConfig,
     KerberosUnavailableError,
 )
-from .models import AdminRole, JWTConfig, User
+from .models import AdminRole, AuthType, JWTConfig, User
 from .service.uow import BaseUOW
 from .services import (
     NotFound,
@@ -506,6 +506,27 @@ class UserJWTAuthenticator(BaseJWTAuthenticator, BaseUserAuthDependency):
 
     def setup(self, app: FastAPI) -> None:
         """No setup needed for JWT auth (no middleware or routes required)."""
+
+
+@define(slots=False)
+class SessionJWTAuthenticator(UserJWTAuthenticator):
+    """UserJWTAuthenticator that only accepts JWTs issued for a login session.
+
+    Use for operations an access token must not perform, such as creating or
+    attesting tokens. JWTs without an `auth_type` claim are refused.
+    """
+
+    def __hash__(self):
+        return hash(self.__class__.__name__)
+
+    def _validate_jwt(self, token_string: str) -> dict:
+        claims = super()._validate_jwt(token_string)
+        if claims.get("auth_type") != AuthType.SESSION:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="This operation requires a login session",
+            )
+        return claims
 
 
 @define(slots=False)

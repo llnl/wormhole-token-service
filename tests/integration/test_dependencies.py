@@ -123,9 +123,6 @@ def test_local_dev_is_registered_with_the_factory(config):
 
     make_authenticator does config[auth_name], so a registered authenticator
     with no settings.toml section of the same name is a startup KeyError.
-
-    NOTE: asserts on the registry rather than calling make_authenticator,
-    because tests/e2e/conftest.py patches that method for the whole session.
     """
 
     assert AuthenticatorFactory().authenticators["local_dev"] is LocalDevAuthenticator
@@ -267,7 +264,7 @@ async def test_user_jwt_authenticator_raises_401_on_bad_signature(
 
 def test_user_jwt_authenticator_created_from_config(config, UOW):
     """Test UserJWTAuthenticator can be created from config settings."""
-    # Setup - pull config directly (factory may be patched in e2e)
+    # Setup - pull config directly
     jwt_config = config["AUTH"]["user_jwt"]
 
     # Execute - instantiate directly from config

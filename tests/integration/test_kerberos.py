@@ -22,7 +22,8 @@ def krb_config(config, krb5_env):
     """App config with Kerberos enabled and pointed at the test realm."""
 
     cfg = {**config}
-    cfg["AUTH"] = {**cfg["AUTH"]}
+    # The default authlib_oidc has no provider configured in the test settings
+    cfg["AUTH"] = {**cfg["AUTH"], "auth_name": "user_jwt"}
     cfg["AUTH"]["kerberos"] = {
         "enabled": True,
         "service_name": krb5_env.service_name,
@@ -80,6 +81,7 @@ def test_app_refuses_to_start_unless_exactly_one_realm_is_allowed(config, realms
     cfg = {**config}
     cfg["AUTH"] = {
         **cfg["AUTH"],
+        "auth_name": "user_jwt",
         "kerberos": {"enabled": True, "allowed_realms": realms},
     }
 
@@ -91,7 +93,11 @@ def test_endpoint_is_absent_when_disabled(config):
     """`gssapi` stays optional and the spec is unchanged without Kerberos."""
 
     cfg = {**config}
-    cfg["AUTH"] = {**cfg["AUTH"], "kerberos": {"enabled": False}}
+    cfg["AUTH"] = {
+        **cfg["AUTH"],
+        "auth_name": "user_jwt",
+        "kerberos": {"enabled": False},
+    }
 
     paths = {route.path for route in make_app(cfg).routes}
     assert not any("/krb/token" in path for path in paths)
