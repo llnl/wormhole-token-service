@@ -1,3 +1,5 @@
+import subprocess
+import sys
 import uuid
 from unittest import mock
 
@@ -501,6 +503,18 @@ def test_mfa_jwt_creates_token_session(
         # in all cases, we should get a refreshed session after a successful call
         assert session.nbf < now < session.exp
         assert token.claims["token_id"] == session.id
+
+
+def test_attestation_period_override_at_startup(monkeypatch):
+    monkeypatch.setenv("DYNACONF_TOKEN__max_lifetime_days", "45")
+    monkeypatch.setenv("DYNACONF_TOKEN__attestation__period_days", "45")
+    startup = [sys.executable, "-c", "import token_service.config"]
+    subprocess.run(startup, check=True)
+
+    monkeypatch.setenv("DYNACONF_TOKEN__attestation__period_days", "44")
+    result = subprocess.run(startup, capture_output=True, text=True)
+    assert result.returncode != 0
+    assert "ValidationError: TOKEN.max_lifetime_days must not exceed" in result.stderr
 
 
 def test_get_config(server_api, config, mock_oidc_call):
