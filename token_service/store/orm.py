@@ -6,6 +6,7 @@ from sqlalchemy import (
     JSON,
     URL,
     Boolean,
+    CheckConstraint,
     Column,
     DateTime,
     Enum,
@@ -77,6 +78,12 @@ token_table = Table(
     Column("session", Boolean(), nullable=False, server_default="f"),
     Column("last_used", PendulumDateTime()),
     Column("rotatable", Boolean(), nullable=False),
+    Column("attested_until", PendulumDateTime()),
+    Column("last_attested_at", PendulumDateTime()),
+    CheckConstraint(
+        "(parent_id IS NULL) = (attested_until IS NOT NULL)",
+        name="ck_token_attested_until_parent",
+    ),
     # TODO: find a way to selectively set this on dialect
     UniqueConstraint(
         "user_uid",

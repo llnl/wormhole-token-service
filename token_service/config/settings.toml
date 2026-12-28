@@ -83,6 +83,10 @@ session_name = "_session"
 session_lifetime_seconds = 43200
 max_lifetime_days = 30
 
+[default.TOKEN.attestation]
+period_days = 30
+grace_days = 3
+
 [default.DB]
 url = "sqlite:///test.db"
 username = ""
