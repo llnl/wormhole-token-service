@@ -79,6 +79,11 @@ allowed_realms = []
 [default.SERVER]
 host = "localhost"
 port = 5000
+# Behind a reverse proxy, set this to the proxy's IP(s) so the client IP is
+# read from X-Forwarded-For instead of being the proxy's address. Set it per
+# deployment, e.g. DYNACONF_SERVER__forwarded_allow_ips="10.0.0.5,10.0.0.6";
+# don't commit real addresses here. Unset keeps uvicorn's default, 127.0.0.1.
+# forwarded_allow_ips = ""
 
 [default.TOKEN]
 session_name = "_session"

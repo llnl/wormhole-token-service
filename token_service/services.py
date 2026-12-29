@@ -1,5 +1,8 @@
 """Service Layer for Token Service."""
 
+import json
+import logging
+
 import bcrypt
 import pendulum
 from attrs import define
@@ -15,6 +18,11 @@ from token_service.service.uow import (
 
 from . import models
 from .utils import make_token
+
+# Consent records for attestation and rotation; see `emit_token_event`.
+events = logging.getLogger("token_service.events")
+# Pinned so a quieter root `log_level` can't drop consent records.
+events.setLevel(logging.INFO)
 
 
 @define
@@ -37,6 +45,36 @@ class AlreadyExists(ServiceException):
 @define
 class InvalidToken(ServiceException):
     """Invalid Token."""
+
+
+@define
+class TokenSuperseded(ServiceException):
+    """Token value was already rotated."""
+
+
+def emit_token_event(
+    event: str, token: models.Token, http_request: models.HTTPRequest, **fields
+):
+    """Log a structured event. Call only after the change has committed."""
+    events.info(
+        json.dumps(
+            {
+                **fields,
+                "event": event,
+                "token_id": token.id,
+                "name": token.name,
+                "user_uid": token.user_uid,
+                "iat": token.iat,
+                "nbf": token.nbf,
+                "exp": token.exp,
+                "attested_until": token.attested_until,
+                "last_attested_at": token.last_attested_at,
+                "source_ip": http_request.client_host,
+                "request_id": http_request.headers.get("x-request-id"),
+            },
+            default=lambda dt: dt.in_tz("UTC").isoformat(),
+        )
+    )
 
 
 def matches(token_val: str, token: models.Token) -> bool:
@@ -107,9 +145,20 @@ def create_token(
     UOW: BaseUOW,
     token: models.Token,
     scope_names: list[str],
+    max_lifetime_days: int,
+    period_days: int,
+    http_request: models.HTTPRequest,
+    auth_method: str,
     parent_id: str | None = None,
     external_id: str | None = None,
 ) -> str:
+    now = pendulum.now()
+    # Subtokens live on their parent's nbf/exp, so only cap top-level tokens.
+    if not parent_id and token.exp > now.add(days=max_lifetime_days):
+        raise ValueError(
+            f"Requested expiration exceeds maximum lifetime ({max_lifetime_days} days)"
+        )
+
     try:
         with UOW() as uow:
             parent_token = None
@@ -130,6 +179,9 @@ def create_token(
                 token.value = bcrypt.hashpw(
                     token.value.encode(), bcrypt.gensalt(12)
                 ).decode("utf-8")
+                # Creating a token counts as its first attestation.
+                token.attested_until = now.add(days=period_days)
+                token.last_attested_at = now
             token.external_id = external_id
             uow.token_repo.add(token)
     except UOWNotFound:
@@ -139,6 +191,14 @@ def create_token(
     except UOWException as e:
         raise ServiceException(e)
 
+    if not parent_id:
+        emit_token_event(
+            "token.attested",
+            token,
+            http_request,
+            reason="created",
+            auth_method=auth_method,
+        )
     return make_composite_token(token.id, plain_token)
 
 
@@ -288,7 +348,14 @@ def create_jwt_from_user(
     return jwt.encode(header, payload, jwt_config.signing_secret)
 
 
-def make_rotatable(UOW: BaseUOW, user_uid: str, token_ids: list):
+def attest(
+    UOW: BaseUOW,
+    user_uid: str,
+    token_ids: list,
+    period_days: int,
+    http_request: models.HTTPRequest,
+    auth_method: str,
+):
     now = pendulum.now()
     try:
         with UOW() as uow:
@@ -303,38 +370,71 @@ def make_rotatable(UOW: BaseUOW, user_uid: str, token_ids: list):
                 # Note: We're intentionally vague here for security reasons
                 raise NotFound("Token not found")
 
+            if any(t.parent_id for t in tokens):
+                raise InvalidToken("Subtokens are attested through their parent")
+
             if any(not valid(uow, t, now) for t in tokens):
                 raise InvalidToken(
                     "Attestation set contains an invalid or expired token"
                 )
 
-            # All validations passed, now update
+            # All validations passed, now update. Set from now, never added to
+            # the existing deadline, so attestations can't stack.
             for t in tokens:
-                t.rotatable = True
+                t.attested_until = now.add(days=period_days)
+                t.last_attested_at = now
 
     except UOWException as e:
         raise ServiceException(str(e))
 
+    for t in tokens:
+        emit_token_event(
+            "token.attested",
+            t,
+            http_request,
+            reason="attested",
+            auth_method=auth_method,
+        )
+
 
 def rotate_token(
     UOW: BaseUOW,
-    token_id: str,
+    x_token: str,
     max_lifetime_days: int,
+    grace_days: int,
+    http_request: models.HTTPRequest,
     exp_days: int | None = None,
 ) -> str:
+    exp_days = exp_days or max_lifetime_days
+
+    if exp_days > max_lifetime_days:
+        raise ValueError(
+            f"Requested lifetime ({exp_days} days) exceeds maximum allowed ({max_lifetime_days} days)"
+        )
+
+    token_id, secret = x_token.split(".")
+    now = pendulum.now()
     try:
-        exp_days = exp_days or max_lifetime_days
-
-        if exp_days > max_lifetime_days:
-            raise ValueError(
-                f"Requested lifetime ({exp_days} days) exceeds maximum allowed ({max_lifetime_days} days)"
-            )
-
         with UOW() as uow:
-            token = uow.token_repo.get(token_id)
+            # Lock the row and recheck the value, so concurrent rotations of
+            # the same value can't both succeed.
+            token = uow.token_repo.get_for_update(token_id)
 
-            if not token.rotatable:
-                raise InvalidToken("Token not rotatable")
+            if not token:
+                raise InvalidToken("Token is invalid or expired")
+
+            if not matches(secret, token):
+                raise TokenSuperseded("Token value was already rotated")
+
+            if token.parent_id:
+                raise InvalidToken("Subtokens cannot be rotated")
+
+            if not valid(uow, token, now):
+                raise InvalidToken("Token is invalid or expired")
+
+            deadline = token.attested_until.add(days=grace_days)
+            if deadline <= now:
+                raise InvalidToken("Token requires attestation before rotation")
 
             plain_token = make_token()
 
@@ -342,12 +442,14 @@ def rotate_token(
                 plain_token.encode(), bcrypt.gensalt(12)
             ).decode("utf-8")
 
-            token.exp = pendulum.now().add(days=exp_days)
-            token.rotatable = False
-
-            return f"{token.id}.{plain_token}"
+            token.iat = token.nbf = now
+            # A value never outlives the attestation deadline plus grace.
+            token.exp = min(now.add(days=exp_days), deadline)
     except UOWException as e:
         raise ServiceException(str(e))
+
+    emit_token_event("token.rotated", token, http_request)
+    return make_composite_token(token.id, plain_token)
 
 
 def create_user(UOW: BaseUOW, user: models.User) -> models.User:

@@ -1,6 +1,7 @@
 import pendulum
+from fastapi import Request
 
-from .models import AdminToken, Group, Scope, Token, User
+from .models import AdminToken, Group, HTTPRequest, Scope, Token, User
 from .pydantic_models import (
     AdminToken as PydanticAdminToken,
 )
@@ -45,6 +46,15 @@ def from_token(token: Token) -> PydanticToken:
         paths=token.paths,
         scopes=token.scopes,
         rotatable=token.rotatable,
+    )
+
+
+def to_http_request(request: Request) -> HTTPRequest:
+    return HTTPRequest(
+        method=request.method,
+        url=str(request.url),
+        headers=dict(request.headers),
+        client_host=request.client.host if request.client else None,
     )
 
 

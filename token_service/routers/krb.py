@@ -5,7 +5,7 @@ Shares `create_token_for_user` with `POST /token`, so the two cannot drift apart
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Form, status
+from fastapi import APIRouter, Depends, Form, Request, status
 
 from ..dependencies import KerberosAuthenticator
 from ..models import User
@@ -21,13 +21,15 @@ def make_krb_router(
         prefix="/krb/token",
         tags=["tokens"],
     )
-    max_lifetime_days = token_config["max_lifetime_days"]
 
     @router.post("", status_code=status.HTTP_201_CREATED)
     async def create(
         user: Annotated[User, Depends(krb_auth)],
         token_data: Annotated[PydanticToken, Form()],
+        request: Request,
     ) -> str:
-        return await create_token_for_user(UOW, user, token_data, max_lifetime_days)
+        return await create_token_for_user(
+            UOW, user, token_data, token_config, request, auth_method="kerberos"
+        )
 
     return router

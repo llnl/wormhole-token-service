@@ -1,6 +1,6 @@
 import logging
 
-from fastapi import HTTPException
+from fastapi import HTTPException, Request
 from starlette import status
 
 from .. import adapter
@@ -16,15 +16,28 @@ async def create_token_for_user(
     UOW: BaseUOW,
     user: User,
     token_data: PydanticToken,
-    max_lifetime_days: int,
+    token_config: dict,
+    request: Request,
+    auth_method: str,
 ) -> str:
     """Create a token for `user`, mapping service errors onto HTTP ones."""
 
+    max_lifetime_days = token_config["max_lifetime_days"]
     token = adapter.to_token(token_data, max_lifetime_days)
     token.user_uid = user.uid
     scopes = [_ for _ in token_data.scopes or [] if _]
     try:
-        return create_token(UOW, token, scopes)
+        return create_token(
+            UOW,
+            token,
+            scopes,
+            max_lifetime_days,
+            token_config["attestation"]["period_days"],
+            adapter.to_http_request(request),
+            auth_method=auth_method,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
     except AlreadyExists as e:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=e.msg)
     except NotFound as e:
