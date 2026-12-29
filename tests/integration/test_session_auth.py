@@ -43,13 +43,13 @@ def token_id(UOW, a_persisted_user, make_token):
 @pytest.fixture
 def token_headers(UOW, jwt_config, token_id):
     encoded = services.create_jwt_from_token(UOW, token_id, jwt_config)
-    return {"x-auth-request-access-token": encoded}
+    return {"x-token": encoded}
 
 
 @pytest.fixture
 def session_headers(UOW, jwt_config, token_id, a_persisted_user):
     encoded = services.create_jwt_from_user(UOW, a_persisted_user, token_id, jwt_config)
-    return {"x-auth-request-access-token": encoded}
+    return {"x-token": encoded}
 
 
 @pytest.mark.parametrize("method,path,kwargs", SESSION_ONLY)
@@ -71,6 +71,16 @@ def test_session_jwt_can_create(client, session_headers):
 
 
 def test_jwt_without_claim_is_refused(client, jwt_config, a_jwt):
-    headers = {"x-auth-request-access-token": a_jwt}
+    headers = {"x-token": a_jwt}
     resp = client.post(TOKEN, headers=headers, data={"name": "new"})
     assert resp.status_code == 403
+
+
+def test_jwt_is_not_an_access_token(client, session_headers):
+    """Rotation takes the opaque token, which shares the x-token header."""
+    assert client.put(f"{TOKEN}/rotate", headers=session_headers).status_code == 401
+
+
+def test_config_keeps_the_oauth2_proxy_header_for_login(config):
+    assert config["AUTH"]["user_jwt"]["header"] == "x-token"
+    assert config["AUTH"]["oauth_jwt"]["header"] == "x-auth-request-access-token"

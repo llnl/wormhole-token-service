@@ -65,7 +65,11 @@ def valid(UOW: BaseUOW, token: models.Token, now: pendulum.DateTime) -> bool:
 def authenticated(UOW: BaseUOW, x_token: str) -> bool:
     """Check if the provided token string is authenticated."""
     with UOW() as uow:
-        token_id, token_val = x_token.split(".")
+        try:
+            token_id, token_val = x_token.split(".")
+        except ValueError:
+            # Not an `id.secret` token, e.g. a JWT
+            return False
         token = uow.token_repo.get(token_id)
 
         return valid(uow, token, pendulum.now()) and matches(token_val, token)
