@@ -1,6 +1,15 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    Form,
+    Header,
+    HTTPException,
+    Query,
+    Request,
+    status,
+)
 
 from token_service import adapter
 
@@ -13,6 +22,7 @@ from ..services import (
     InvalidToken,
     NotFound,
     ServiceException,
+    TokenSuperseded,
     attest,
     list_user_tokens,
     remove_token_by_name,
@@ -62,14 +72,18 @@ def make_router(
         token_data: Annotated[PydanticToken, Form()],
         request: Request,
     ) -> str:
-        return await create_token_for_user(UOW, user, token_data, token_config, request)
+        return await create_token_for_user(
+            UOW, user, token_data, token_config, request, auth_method="session"
+        )
 
     @router.put("/rotate", status_code=status.HTTP_200_OK)
     async def rotate(
-        creds: Annotated[TokenCredentials, Depends(token_auth)],
+        _: Annotated[TokenCredentials, Depends(token_auth)],
+        x_token: Annotated[str, Header()],
         request: Request,
         exp_days: int | None = Query(
             None,
+            ge=1,
             description="Requested token lifetime in days (max: configured max_lifetime)",
         ),
     ) -> str:
@@ -77,7 +91,7 @@ def make_router(
             # TODO create uow context before calling rotate_token
             return rotate_token(
                 UOW,
-                creds.token_id,
+                x_token,
                 max_lifetime_days,
                 grace_days,
                 adapter.to_http_request(request),
@@ -89,6 +103,8 @@ def make_router(
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=e.msg
             )
+        except TokenSuperseded as e:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=e.msg)
         except ServiceException as e:
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=e.msg
@@ -107,6 +123,7 @@ def make_router(
                 [str(tid) for tid in req.ids],
                 period_days,
                 adapter.to_http_request(request),
+                auth_method="session",
             )
         except NotFound as e:
             # log user tried rotating a token it does not own

@@ -45,6 +45,18 @@ class SqlTokenRepo(SqlAlchemyRepo):
             .scalar_one_or_none()
         )
 
+    def get_for_update(self, token_id: str) -> models.Token | None:
+        # `of=` because `scopes` is outer-joined and Postgres won't lock that side.
+        return (
+            self.session.execute(
+                select(models.Token)
+                .where(models.Token.id == token_id)
+                .with_for_update(of=models.Token)
+            )
+            .unique()
+            .scalar_one_or_none()
+        )
+
     def get_subtoken(
         self, name: str, parent_id: str, external_id: str
     ) -> models.Token | None:

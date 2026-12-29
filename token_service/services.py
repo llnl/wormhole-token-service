@@ -21,6 +21,8 @@ from .utils import make_token
 
 # Consent records for attestation and rotation; see `emit_token_event`.
 events = logging.getLogger("token_service.events")
+# Pinned so a quieter root `log_level` can't drop consent records.
+events.setLevel(logging.INFO)
 
 
 @define
@@ -45,11 +47,19 @@ class InvalidToken(ServiceException):
     """Invalid Token."""
 
 
-def emit_token_event(event: str, token: models.Token, http_request: models.HTTPRequest):
+@define
+class TokenSuperseded(ServiceException):
+    """Token value was already rotated."""
+
+
+def emit_token_event(
+    event: str, token: models.Token, http_request: models.HTTPRequest, **fields
+):
     """Log a structured event. Call only after the change has committed."""
     events.info(
         json.dumps(
             {
+                **fields,
                 "event": event,
                 "token_id": token.id,
                 "name": token.name,
@@ -134,6 +144,7 @@ def create_token(
     max_lifetime_days: int,
     period_days: int,
     http_request: models.HTTPRequest,
+    auth_method: str,
     parent_id: str | None = None,
     external_id: str | None = None,
 ) -> str:
@@ -177,7 +188,13 @@ def create_token(
         raise ServiceException(e)
 
     if not parent_id:
-        emit_token_event("token.attested", token, http_request)
+        emit_token_event(
+            "token.attested",
+            token,
+            http_request,
+            reason="created",
+            auth_method=auth_method,
+        )
     return make_composite_token(token.id, plain_token)
 
 
@@ -333,6 +350,7 @@ def attest(
     token_ids: list,
     period_days: int,
     http_request: models.HTTPRequest,
+    auth_method: str,
 ):
     now = pendulum.now()
     try:
@@ -366,12 +384,18 @@ def attest(
         raise ServiceException(str(e))
 
     for t in tokens:
-        emit_token_event("token.attested", t, http_request)
+        emit_token_event(
+            "token.attested",
+            t,
+            http_request,
+            reason="attested",
+            auth_method=auth_method,
+        )
 
 
 def rotate_token(
     UOW: BaseUOW,
-    token_id: str,
+    x_token: str,
     max_lifetime_days: int,
     grace_days: int,
     http_request: models.HTTPRequest,
@@ -384,10 +408,19 @@ def rotate_token(
             f"Requested lifetime ({exp_days} days) exceeds maximum allowed ({max_lifetime_days} days)"
         )
 
+    token_id, secret = x_token.split(".")
     now = pendulum.now()
     try:
         with UOW() as uow:
-            token = uow.token_repo.get(token_id)
+            # Lock the row and recheck the value, so concurrent rotations of
+            # the same value can't both succeed.
+            token = uow.token_repo.get_for_update(token_id)
+
+            if not token:
+                raise InvalidToken("Token is invalid or expired")
+
+            if not matches(secret, token):
+                raise TokenSuperseded("Token value was already rotated")
 
             if token.parent_id:
                 raise InvalidToken("Subtokens cannot be rotated")

@@ -225,7 +225,7 @@ def test_token_default_expiration_is_30_days(
 
     # Execute
     plain_token = services.create_token(
-        UOW, token, [scope.name], MAX_LIFETIME_DAYS, PERIOD_DAYS, REQUEST
+        UOW, token, [scope.name], MAX_LIFETIME_DAYS, PERIOD_DAYS, REQUEST, "session"
     )
 
     # Verify
@@ -250,7 +250,7 @@ def test_create_token(UOW, plain_token, make_token, make_scope, make_user):
 
     # Execute
     plain_token = services.create_token(
-        UOW, token, [scope.name], MAX_LIFETIME_DAYS, PERIOD_DAYS, REQUEST
+        UOW, token, [scope.name], MAX_LIFETIME_DAYS, PERIOD_DAYS, REQUEST, "session"
     )
     token_id, token_plain = plain_token.split(".")
 
@@ -280,7 +280,13 @@ def test_create_token_fails_when_invalid_scope(
     # errors raised inside the block skip its mapping to the service's NotFound.
     with pytest.raises(repository.NotFound):
         services.create_token(
-            UOW, token, ["bad_scope"], MAX_LIFETIME_DAYS, PERIOD_DAYS, REQUEST
+            UOW,
+            token,
+            ["bad_scope"],
+            MAX_LIFETIME_DAYS,
+            PERIOD_DAYS,
+            REQUEST,
+            "session",
         )
 
 
@@ -299,7 +305,7 @@ def test_subtoken_valid_for_parent_lifetime(UOW, make_token, make_scope, make_us
 
     # Execute
     plain_token = services.create_token(
-        UOW, token, [scope.name], MAX_LIFETIME_DAYS, PERIOD_DAYS, REQUEST
+        UOW, token, [scope.name], MAX_LIFETIME_DAYS, PERIOD_DAYS, REQUEST, "session"
     )
     plain_subtoken = services.create_token(
         UOW,
@@ -308,6 +314,7 @@ def test_subtoken_valid_for_parent_lifetime(UOW, make_token, make_scope, make_us
         MAX_LIFETIME_DAYS,
         PERIOD_DAYS,
         REQUEST,
+        "admin",
         parent_id=token.id,
     )
 
@@ -340,7 +347,7 @@ def test_subtoken_jwt_claims_filled(
     subtoken = make_token(id="2", name="bar", value=token_value, exp=now)
 
     services.create_token(
-        UOW, token, [scope.name], MAX_LIFETIME_DAYS, PERIOD_DAYS, REQUEST
+        UOW, token, [scope.name], MAX_LIFETIME_DAYS, PERIOD_DAYS, REQUEST, "session"
     )
     services.create_token(
         UOW,
@@ -349,6 +356,7 @@ def test_subtoken_jwt_claims_filled(
         MAX_LIFETIME_DAYS,
         PERIOD_DAYS,
         REQUEST,
+        "admin",
         parent_id=token.id,
         external_id=external_id,
     )
@@ -383,7 +391,7 @@ def test_delete_token_deletes_subtokens(
 
     # Execute
     services.create_token(
-        UOW, token, [scope.name], MAX_LIFETIME_DAYS, PERIOD_DAYS, REQUEST
+        UOW, token, [scope.name], MAX_LIFETIME_DAYS, PERIOD_DAYS, REQUEST, "session"
     )
     services.create_token(
         UOW,
@@ -392,6 +400,7 @@ def test_delete_token_deletes_subtokens(
         MAX_LIFETIME_DAYS,
         PERIOD_DAYS,
         REQUEST,
+        "admin",
         parent_id=token.id,
     )
 
@@ -424,7 +433,7 @@ def test_delete_subtoken_leaves_parent_intact(
     subtoken = make_token(id="2", name="bar", value=token_value, parent_id=token.id)
 
     services.create_token(
-        UOW, token, [scope.name], MAX_LIFETIME_DAYS, PERIOD_DAYS, REQUEST
+        UOW, token, [scope.name], MAX_LIFETIME_DAYS, PERIOD_DAYS, REQUEST, "session"
     )
     services.create_token(
         UOW,
@@ -433,6 +442,7 @@ def test_delete_subtoken_leaves_parent_intact(
         MAX_LIFETIME_DAYS,
         PERIOD_DAYS,
         REQUEST,
+        "admin",
         parent_id=token.id,
     )
 
@@ -716,7 +726,7 @@ def at(monkeypatch):
 
 
 def test_attestation_timeline(UOW, make_user, make_token, at, caplog):
-    caplog.set_level("INFO", logger="token_service.events")
+    # No caplog.set_level: the events logger must pin INFO itself.
     with UOW() as uow:
         uow.user_repo.add(make_user())
 
@@ -724,42 +734,54 @@ def test_attestation_timeline(UOW, make_user, make_token, at, caplog):
         with UOW() as uow:
             return uow.token_repo.get("1")
 
+    def rotate():
+        nonlocal value
+        value = services.rotate_token(
+            UOW, value, MAX_LIFETIME_DAYS, GRACE_DAYS, REQUEST
+        )
+
     # Creation is the first attestation.
     day0 = at(0)
-    services.create_token(
-        UOW, make_token(value="token"), [], MAX_LIFETIME_DAYS, PERIOD_DAYS, REQUEST
+    value = services.create_token(
+        UOW,
+        make_token(value="token"),
+        [],
+        MAX_LIFETIME_DAYS,
+        PERIOD_DAYS,
+        REQUEST,
+        "session",
     )
     assert get().attested_until == day0.add(days=30)
     assert get().last_attested_at == day0
 
     # Rotation caps exp at attested_until + grace, not now + max lifetime.
     day20 = at(20)
-    services.rotate_token(UOW, "1", MAX_LIFETIME_DAYS, GRACE_DAYS, REQUEST)
+    rotate()
     assert (get().iat, get().nbf, get().exp) == (day20, day20, day0.add(days=33))
 
     # Attesting twice doesn't stack, and doesn't touch the value's exp.
     at(25)
-    services.attest(UOW, "foo_user", ["1"], PERIOD_DAYS, REQUEST)
-    services.attest(UOW, "foo_user", ["1"], PERIOD_DAYS, REQUEST)
+    services.attest(UOW, "foo_user", ["1"], PERIOD_DAYS, REQUEST, "session")
+    services.attest(UOW, "foo_user", ["1"], PERIOD_DAYS, REQUEST, "session")
     assert get().attested_until == day0.add(days=55)
     assert get().exp == day0.add(days=33)
 
     at(26)
-    services.rotate_token(UOW, "1", MAX_LIFETIME_DAYS, GRACE_DAYS, REQUEST)
+    rotate()
     assert get().exp == day0.add(days=56)
 
     # Skipping attestation: rotation can only reach attested_until + grace...
     at(50)
-    services.rotate_token(UOW, "1", MAX_LIFETIME_DAYS, GRACE_DAYS, REQUEST)
+    rotate()
     assert get().exp == day0.add(days=58)
 
     # ...and then the token expires.
     now = at(59)
     assert not services.valid(UOW, get(), now)
     with pytest.raises(services.InvalidToken):
-        services.rotate_token(UOW, "1", MAX_LIFETIME_DAYS, GRACE_DAYS, REQUEST)
+        rotate()
     with pytest.raises(services.InvalidToken):
-        services.attest(UOW, "foo_user", ["1"], PERIOD_DAYS, REQUEST)
+        services.attest(UOW, "foo_user", ["1"], PERIOD_DAYS, REQUEST, "session")
 
     logged = [json.loads(r.message) for r in caplog.records]
     assert [e["event"] for e in logged] == [
@@ -769,6 +791,10 @@ def test_attestation_timeline(UOW, make_user, make_token, at, caplog):
         "token.attested",
         "token.rotated",
         "token.rotated",
+    ]
+    assert [(e["reason"], e["auth_method"]) for e in logged[0:4:2]] == [
+        ("created", "session"),
+        ("attested", "session"),
     ]
     assert logged[1]["exp"] == day0.add(days=33).in_tz("UTC").isoformat()
     assert (logged[1]["request_id"], logged[1]["source_ip"]) == ("req-1", "10.0.0.1")
@@ -784,14 +810,31 @@ def test_rotate_refused_after_attestation_lapses(UOW, make_user, make_token):
         )
 
     with pytest.raises(services.InvalidToken, match="requires attestation"):
-        services.rotate_token(UOW, "1", MAX_LIFETIME_DAYS, GRACE_DAYS, REQUEST)
+        services.rotate_token(UOW, "1.token", MAX_LIFETIME_DAYS, GRACE_DAYS, REQUEST)
+
+
+def test_rotate_refuses_superseded_value(UOW, make_user, make_token):
+    # A concurrent rotation that lost the row lock sees the old value here.
+    with UOW() as uow:
+        uow.user_repo.add(make_user())
+        uow.token_repo.add(make_token(attested_until=pendulum.now().add(days=30)))
+
+    services.rotate_token(UOW, "1.token", MAX_LIFETIME_DAYS, GRACE_DAYS, REQUEST)
+    with pytest.raises(services.TokenSuperseded):
+        services.rotate_token(UOW, "1.token", MAX_LIFETIME_DAYS, GRACE_DAYS, REQUEST)
 
 
 def test_subtoken_inherits_attestation_from_parent(UOW, make_user, make_token):
     with UOW() as uow:
         uow.user_repo.add(make_user())
     services.create_token(
-        UOW, make_token(value="token"), [], MAX_LIFETIME_DAYS, PERIOD_DAYS, REQUEST
+        UOW,
+        make_token(value="token"),
+        [],
+        MAX_LIFETIME_DAYS,
+        PERIOD_DAYS,
+        REQUEST,
+        "session",
     )
     plain_subtoken = services.create_token(
         UOW,
@@ -800,16 +843,19 @@ def test_subtoken_inherits_attestation_from_parent(UOW, make_user, make_token):
         MAX_LIFETIME_DAYS,
         PERIOD_DAYS,
         REQUEST,
+        "admin",
         parent_id="1",
     )
 
     with pytest.raises(services.InvalidToken):
-        services.attest(UOW, "foo_user", ["2"], PERIOD_DAYS, REQUEST)
+        services.attest(UOW, "foo_user", ["2"], PERIOD_DAYS, REQUEST, "session")
     with pytest.raises(services.InvalidToken):
-        services.rotate_token(UOW, "2", MAX_LIFETIME_DAYS, GRACE_DAYS, REQUEST)
+        services.rotate_token(
+            UOW, plain_subtoken, MAX_LIFETIME_DAYS, GRACE_DAYS, REQUEST
+        )
 
-    services.attest(UOW, "foo_user", ["1"], PERIOD_DAYS, REQUEST)
-    services.rotate_token(UOW, "1", MAX_LIFETIME_DAYS, GRACE_DAYS, REQUEST)
+    services.attest(UOW, "foo_user", ["1"], PERIOD_DAYS, REQUEST, "session")
+    services.rotate_token(UOW, "1.token", MAX_LIFETIME_DAYS, GRACE_DAYS, REQUEST)
     with UOW() as uow:
         assert uow.token_repo.get("2").attested_until is None
         assert services.authenticated(uow, plain_subtoken)
@@ -821,4 +867,6 @@ def test_create_token_rejects_exp_past_max_lifetime(UOW, make_user, make_token):
     token = make_token(exp=pendulum.now().add(days=MAX_LIFETIME_DAYS + 1))
 
     with pytest.raises(ValueError, match="maximum lifetime"):
-        services.create_token(UOW, token, [], MAX_LIFETIME_DAYS, PERIOD_DAYS, REQUEST)
+        services.create_token(
+            UOW, token, [], MAX_LIFETIME_DAYS, PERIOD_DAYS, REQUEST, "session"
+        )

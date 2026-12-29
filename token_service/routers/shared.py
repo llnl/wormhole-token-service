@@ -18,6 +18,7 @@ async def create_token_for_user(
     token_data: PydanticToken,
     token_config: dict,
     request: Request,
+    auth_method: str,
 ) -> str:
     """Create a token for `user`, mapping service errors onto HTTP ones."""
 
@@ -33,6 +34,7 @@ async def create_token_for_user(
             max_lifetime_days,
             token_config["attestation"]["period_days"],
             adapter.to_http_request(request),
+            auth_method=auth_method,
         )
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))

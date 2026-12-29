@@ -18,6 +18,7 @@ settings = Dynaconf(
                 "condition": "TOKEN.max_lifetime_days must not exceed TOKEN.attestation.period_days"
             },
         ),
+        Validator("TOKEN.attestation.grace_days", gte=0),
     ],
 )
 settings.validators.validate()

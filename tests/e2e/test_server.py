@@ -528,6 +528,14 @@ def test_attestation_period_override_at_startup(monkeypatch):
     assert "ValidationError: TOKEN.max_lifetime_days must not exceed" in result.stderr
 
 
+def test_negative_grace_days_fails_startup(monkeypatch):
+    monkeypatch.setenv("DYNACONF_TOKEN__attestation__grace_days", "-1")
+    startup = [sys.executable, "-c", "import token_service.config"]
+    result = subprocess.run(startup, check=False, capture_output=True, text=True)
+    assert result.returncode != 0
+    assert "TOKEN.attestation.grace_days" in result.stderr
+
+
 def test_get_config(server_api, config, mock_oidc_call):
     resp = requests.get(f"{server_api}/latest/config")
 
@@ -1276,6 +1284,18 @@ def test_rotate_token_fails_when_attestation_lapsed(
     # Verify
     assert resp.status_code == 422
     assert resp.json()["detail"] == "Token requires attestation before rotation"
+
+
+def test_rotate_token_rejects_non_positive_exp_days(
+    server_api, a_persisted_token, a_token_value
+):
+    headers = {"X-Token": f"{a_persisted_token.id}.{a_token_value}"}
+
+    resp = requests.put(
+        f"{server_api}/latest/token/rotate", headers=headers, params={"exp_days": -5}
+    )
+
+    assert resp.status_code == 422
 
 
 def test_rotate_token_fails_with_invalid_token(server_api, UOW):

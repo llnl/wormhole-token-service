@@ -28,6 +28,8 @@ def make_krb_router(
         token_data: Annotated[PydanticToken, Form()],
         request: Request,
     ) -> str:
-        return await create_token_for_user(UOW, user, token_data, token_config, request)
+        return await create_token_for_user(
+            UOW, user, token_data, token_config, request, auth_method="kerberos"
+        )
 
     return router

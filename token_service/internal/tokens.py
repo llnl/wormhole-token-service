@@ -81,6 +81,7 @@ def make_router(
                 max_lifetime_days,
                 period_days,
                 adapter.to_http_request(request),
+                auth_method="admin",
                 parent_id=request_data.parent_id,
                 external_id=request_data.external_id,
             )
