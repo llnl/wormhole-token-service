@@ -207,6 +207,17 @@ def test_create_token_keeps_an_explicit_expiration(server_api, mock_oidc_call, U
         assert uow.token_repo.get(token_id).exp.timestamp() == exp.timestamp()
 
 
+def test_create_token_rejects_exp_past_max_lifetime(server_api, mock_oidc_call, config):
+    exp = pendulum.now().add(days=config["TOKEN"]["max_lifetime_days"] + 1)
+
+    resp = requests.post(
+        f"{server_api}/latest/token/",
+        data={"name": "foo_token", "exp": exp.timestamp()},
+    )
+
+    assert resp.status_code == 400
+
+
 @pytest.mark.skip(reason="requires postgres specific feature")
 def test_create_token_fails_with_same_name(server_api, mock_oidc_call, UOW, make_scope):
     # Setup
@@ -1135,15 +1146,17 @@ def test_revoke_admin_role(server_api, UOW, mock_oidc_admin, a_persisted_user):
         assert not uow.user_repo.get(a_persisted_user.uid).is_admin
 
 
-def test_attestation(server_api, UOW, a_persisted_user, make_token, mock_oidc_call):
+def test_attestation(
+    server_api, UOW, a_persisted_user, make_token, mock_oidc_call, config
+):
     # Setup
     token_id = str(uuid.uuid4())
     with UOW() as uow:
         token = make_token(id=token_id, user_uid=a_persisted_user.uid)
         uow.token_repo.add(token)
-        assert not token.rotatable
 
     request_data = {"ids": [token_id]}
+    before = pendulum.now()
 
     # Execute
     resp = requests.patch(f"{server_api}/latest/token/attestation", json=request_data)
@@ -1153,7 +1166,10 @@ def test_attestation(server_api, UOW, a_persisted_user, make_token, mock_oidc_ca
     assert resp.status_code == 204
     with UOW() as uow:
         token = uow.token_repo.get(token_id)
-        assert token.rotatable
+        assert token.last_attested_at >= before
+        assert token.attested_until == token.last_attested_at.add(
+            days=config["TOKEN"]["attestation"]["period_days"]
+        )
 
 
 def test_attestation_fails_when_token_not_owned_by_user(
@@ -1217,9 +1233,7 @@ def test_attestation_fails_when_token_does_not_exist(server_api, UOW, mock_oidc_
 def test_rotate_token(server_api, UOW, a_persisted_token, a_token_value):
     # Setup
     with UOW() as uow:
-        token = uow.token_repo.get(a_persisted_token.id)
-        token.rotatable = True
-        original_exp = token.exp
+        original_exp = uow.token_repo.get(a_persisted_token.id).exp
 
     old_token_value = f"{a_persisted_token.id}.{a_token_value}"
     headers = {"X-Token": old_token_value}
@@ -1235,12 +1249,9 @@ def test_rotate_token(server_api, UOW, a_persisted_token, a_token_value):
     # Verify new token is different from old
     assert new_token_value != old_token_value
 
-    # Verify token is no longer rotatable
+    # Verify expiration was extended
     with UOW() as uow:
-        token = uow.token_repo.get(a_persisted_token.id)
-        assert not token.rotatable
-        # Verify expiration was extended
-        assert token.exp > original_exp
+        assert uow.token_repo.get(a_persisted_token.id).exp > original_exp
 
     # Verify new token works for JWT endpoint
     new_headers = {"X-Token": new_token_value}
@@ -1249,55 +1260,22 @@ def test_rotate_token(server_api, UOW, a_persisted_token, a_token_value):
     assert jwt_resp.status_code == 200
 
 
-def test_rotate_token_cannot_be_rotated_twice(
+def test_rotate_token_fails_when_attestation_lapsed(
     server_api, UOW, a_persisted_token, a_token_value
 ):
     # Setup
     with UOW() as uow:
         token = uow.token_repo.get(a_persisted_token.id)
-        token.rotatable = True
+        token.attested_until = pendulum.now().subtract(days=30)
 
-    old_token_value = f"{a_persisted_token.id}.{a_token_value}"
-    headers = {"X-Token": old_token_value}
-
-    # Execute - first rotation
-    resp = requests.put(f"{server_api}/latest/token/rotate", headers=headers)
-    resp.raise_for_status()
-    new_token_value = resp.json()
-
-    # Verify - rotatable flag is now False
-    with UOW() as uow:
-        token = uow.token_repo.get(a_persisted_token.id)
-        assert not token.rotatable
-
-    # Try to rotate again with new token
-    new_headers = {"X-Token": new_token_value}
-    second_rotate_resp = requests.put(
-        f"{server_api}/latest/token/rotate", headers=new_headers
-    )
-    with pytest.raises(HTTPError):
-        second_rotate_resp.raise_for_status()
-    assert second_rotate_resp.status_code == 422
-
-
-def test_rotate_token_fails_when_not_rotatable(
-    server_api, UOW, a_persisted_token, a_token_value
-):
-    # Setup
-    with UOW() as uow:
-        token = uow.token_repo.get(a_persisted_token.id)
-        assert not token.rotatable
-
-    token_value = f"{a_persisted_token.id}.{a_token_value}"
-    headers = {"X-Token": token_value}
+    headers = {"X-Token": f"{a_persisted_token.id}.{a_token_value}"}
 
     # Execute
     resp = requests.put(f"{server_api}/latest/token/rotate", headers=headers)
 
     # Verify
-    with pytest.raises(HTTPError):
-        resp.raise_for_status()
     assert resp.status_code == 422
+    assert resp.json()["detail"] == "Token requires attestation before rotation"
 
 
 def test_rotate_token_fails_with_invalid_token(server_api, UOW):
@@ -1319,7 +1297,6 @@ def test_rotate_token_fails_when_expired(
     now = pendulum.now()
     with UOW() as uow:
         token = uow.token_repo.get(a_persisted_token.id)
-        token.rotatable = True
         token.exp = now.subtract(days=1)
 
     token_value = f"{a_persisted_token.id}.{a_token_value}"

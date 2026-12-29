@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Form, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request, status
 
 from token_service import adapter
 
@@ -13,8 +13,8 @@ from ..services import (
     InvalidToken,
     NotFound,
     ServiceException,
+    attest,
     list_user_tokens,
-    make_rotatable,
     remove_token_by_name,
     remove_token_by_value,
     rotate_token,
@@ -36,6 +36,8 @@ def make_router(
 
     # Extract token settings
     max_lifetime_days = token_config["max_lifetime_days"]
+    period_days = token_config["attestation"]["period_days"]
+    grace_days = token_config["attestation"]["grace_days"]
 
     @router.get("/jwt", status_code=status.HTTP_200_OK)
     async def jwt(
@@ -58,12 +60,14 @@ def make_router(
     async def create(
         user: Annotated[User, Depends(session_auth)],
         token_data: Annotated[PydanticToken, Form()],
+        request: Request,
     ) -> str:
-        return await create_token_for_user(UOW, user, token_data, max_lifetime_days)
+        return await create_token_for_user(UOW, user, token_data, token_config, request)
 
     @router.put("/rotate", status_code=status.HTTP_200_OK)
     async def rotate(
         creds: Annotated[TokenCredentials, Depends(token_auth)],
+        request: Request,
         exp_days: int | None = Query(
             None,
             description="Requested token lifetime in days (max: configured max_lifetime)",
@@ -74,15 +78,16 @@ def make_router(
             return rotate_token(
                 UOW,
                 creds.token_id,
+                max_lifetime_days,
+                grace_days,
+                adapter.to_http_request(request),
                 exp_days=exp_days,
-                max_lifetime_days=max_lifetime_days,
             )
         except ValueError as e:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
-        except InvalidToken:
+        except InvalidToken as e:
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail="Token requires attestation before rotation",
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=e.msg
             )
         except ServiceException as e:
             raise HTTPException(
@@ -93,16 +98,22 @@ def make_router(
     async def attestation(
         user: Annotated[User, Depends(session_auth)],
         req: TokenRotationRequest,
+        request: Request,
     ):
         try:
-            make_rotatable(UOW, user.uid, [str(tid) for tid in req.ids])
+            attest(
+                UOW,
+                user.uid,
+                [str(tid) for tid in req.ids],
+                period_days,
+                adapter.to_http_request(request),
+            )
         except NotFound as e:
             # log user tried rotating a token it does not own
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=e.msg)
-        except InvalidToken:
+        except InvalidToken as e:
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail="Cannot attest for invalid or expired tokens",
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=e.msg
             )
         except ServiceException as e:
             raise HTTPException(

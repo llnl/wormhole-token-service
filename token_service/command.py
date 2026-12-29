@@ -38,6 +38,9 @@ def run(args):
     settings.SERVER.port = args.port or settings.SERVER.port
     settings.log_level = args.log_level or settings.log_level
 
+    # A root handler, or app logs (including token_service.events consent
+    # records) are dropped. No-op if one is already attached, e.g. by OTel.
+    logging.basicConfig(format="%(asctime)s %(levelname)s %(name)s %(message)s")
     logging.getLogger().setLevel(settings.log_level)
 
     server = make_server(settings.to_dict())

@@ -47,7 +47,8 @@ class Token:
 
     @attested_until.default
     def _default_attested_until(self):
-        # Until creation counts as an attestation, mirror the migration backfill.
+        # `create_token` overwrites this; session tokens keep it to satisfy the
+        # CHECK constraint (attested_until set iff top-level).
         return self.exp if self.parent_id is None else None
 
 

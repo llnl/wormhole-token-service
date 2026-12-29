@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 
 from token_service import adapter
 
@@ -44,6 +44,7 @@ def make_router(
         tags=["admin-token"],
     )
     max_lifetime_days = token_config["max_lifetime_days"]
+    period_days = token_config["attestation"]["period_days"]
 
     @router.post("", status_code=status.HTTP_201_CREATED, response_model=str)
     async def create(
@@ -67,6 +68,7 @@ def make_router(
         _: Annotated[None, Depends(require_admin_impersonation_role(admin_token_auth))],
         user_uid: str,
         request_data: CreateTokenRequest,
+        request: Request,
     ) -> CreateTokenResponse:
         token = adapter.to_token(request_data.token, max_lifetime_days)
         token.user_uid = user_uid
@@ -76,10 +78,15 @@ def make_router(
                 UOW,
                 token,
                 scopes,
+                max_lifetime_days,
+                period_days,
+                adapter.to_http_request(request),
                 parent_id=request_data.parent_id,
                 external_id=request_data.external_id,
             )
             return CreateTokenResponse(token=token)
+        except ValueError as e:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
         except NotFound as e:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=e.msg)
         except AlreadyExists:
