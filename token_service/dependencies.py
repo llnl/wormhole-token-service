@@ -462,10 +462,17 @@ class UserJWTAuthenticator(BaseJWTAuthenticator, BaseUserAuthDependency):
 
     Can use either remote JWKS (via get_jwks) or in-memory JWKS (via jwks parameter).
     In-memory JWKS avoids deadlock when validating self-issued tokens.
+
+    The JWT is read from the request header named by `header` in the config.
     """
 
     UOW: BaseUOW
     jwks: KeySet = field(default=None, kw_only=True)
+    header: str = field(kw_only=True)
+
+    @header.default
+    def _header(self):
+        return self.config.get("header", "x-token")
 
     def __hash__(self):
         return hash(self.__class__.__name__)
@@ -482,13 +489,11 @@ class UserJWTAuthenticator(BaseJWTAuthenticator, BaseUserAuthDependency):
         # Fall back to parent's remote fetch
         return super().get_jwks()
 
-    async def __call__(
-        self, x_auth_request_access_token: Annotated[str, Header()]
-    ) -> User:
+    async def __call__(self, request: Request) -> User:
         """Performs JWT authentication and returns User.
 
         Args:
-            x_auth_request_access_token: JWT from header (oauth2-proxy convention)
+            request: Request carrying the JWT in the configured header
 
         Returns:
             Authenticated User object
@@ -496,7 +501,14 @@ class UserJWTAuthenticator(BaseJWTAuthenticator, BaseUserAuthDependency):
         Raises:
             HTTPException: If authentication fails
         """
-        claims = self._validate_jwt(x_auth_request_access_token)
+        token = request.headers.get(self.header)
+        if not token:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail=f"Missing JWT in {self.header} header",
+            )
+
+        claims = self._validate_jwt(token)
 
         with self.UOW() as uow:
             try:

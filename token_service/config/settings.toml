@@ -43,6 +43,7 @@ private_pem = ""
 # JWT authentication for validating Token Service's own JWTs
 # (used when auth_name = "jwt")
 [default.AUTH.user_jwt]
+header = "x-token"  # Request header carrying the JWT (Holepunch uses x-token)
 jwks_url = "http://localhost:5000/.well-known/jwks.json"  # Self-referential
 leeway = 300
 jwks_cache_ttl = 300
@@ -52,6 +53,7 @@ jwks_cache_ttl = 300
 # JWT authentication for validating oauth2-proxy JWTs
 # (used by /mfa/jwt endpoint to validate incoming oauth2-proxy tokens)
 [default.AUTH.oauth_jwt]
+header = "x-auth-request-access-token"  # Set by oauth2-proxy, forwarded by Holepunch
 jwks_url = "http://localhost:5000/.well-known/jwks.json"
 leeway = 300
 jwks_cache_ttl = 300
