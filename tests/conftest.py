@@ -77,7 +77,6 @@ def make_token(a_user_uid):
             "valid": True,
             "session": False,
             "last_used": None,
-            "rotatable": False,
         }
         return models.Token(**(defaults | kwargs))
 

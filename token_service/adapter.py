@@ -29,7 +29,6 @@ def to_token(p_token: PydanticToken, max_lifetime_days: int) -> Token:
         "nbf": p_token.nbf,
         "exp": p_token.exp or pendulum.now().add(days=max_lifetime_days),
         "paths": p_token.paths,
-        "rotatable": p_token.rotatable,
     }
     data = drop_empty(data)
 
@@ -45,7 +44,6 @@ def from_token(token: Token) -> PydanticToken:
         exp=token.exp.timestamp(),
         paths=token.paths,
         scopes=token.scopes,
-        rotatable=token.rotatable,
     )
 
 

@@ -41,7 +41,6 @@ class Token:
     valid: bool = field(default=True)
     session: bool = field(default=False)
     last_used: pendulum.DateTime = field(default=None)
-    rotatable: bool = field(default=False)
     attested_until: pendulum.DateTime | None = field()
     last_attested_at: pendulum.DateTime | None = None
 
