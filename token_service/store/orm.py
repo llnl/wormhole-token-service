@@ -77,7 +77,6 @@ token_table = Table(
     Column("valid", Boolean(), nullable=False),
     Column("session", Boolean(), nullable=False, server_default="f"),
     Column("last_used", PendulumDateTime()),
-    Column("rotatable", Boolean(), nullable=False),
     Column("attested_until", PendulumDateTime()),
     Column("last_attested_at", PendulumDateTime()),
     CheckConstraint(

@@ -13,7 +13,6 @@ class Token(BaseModel):
     exp: float | None = None
     paths: list[str] | None = []
     scopes: list[str] | None = []
-    rotatable: bool | None = False
 
 
 class CreateTokenRequest(BaseModel):
